@@ -1,0 +1,14 @@
+[
+  {
+    "modid": "tera",
+    "name": "OpenTera",
+    "description": "Open-source reconstruction of the Tera mod. Work in progress.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "authorList": [],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
