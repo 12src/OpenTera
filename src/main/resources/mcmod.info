@@ -1,0 +1,13 @@
+[
+  {
+    "modid": "tera",
+    "name": "OpenTera",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "authorList": [],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
