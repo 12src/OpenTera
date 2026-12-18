@@ -1,7 +1,6 @@
 package opentera.module.combat;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.MovingObjectPosition;
 import opentera.config.BooleanOption;
 import opentera.config.DoubleOption;
@@ -75,13 +74,13 @@ public final class AutoClicker implements Module {
 
     private void input(InputUpdateStartEvent event) {
         tick++;
-        KeyBinding attack = mc.gameSettings.keyBindAttack;
-        if (mc.currentScreen != null || mc.thePlayer == null || aura.isAttacking()) return;
-        if (requiresHold.get() && !attack.isKeyDown()) return;
+        if (mc.currentScreen != null || aura.isAttacking()) return;
+        if (requiresHold.get() && !mc.gameSettings.keyBindAttack.isKeyDown()) return;
         if (mc.objectMouseOver != null && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) return;
         if (weaponOnly.get() && !PitUtils.isWeapon(mc.thePlayer.getHeldItem()) || mc.thePlayer.isUsingItem()) return;
-        boolean click = attributes.shouldClick(cps.get(), variance.get(), tick, 0);
-        ((AccessorKeyBinding) attack).setPressTime(click ? 1 : 0);
+        if (!attributes.shouldClick(cps.get(), variance.get(), tick, 0)) return;
+        AccessorKeyBinding attack = (AccessorKeyBinding) mc.gameSettings.keyBindAttack;
+        attack.setPressTime(attack.getPressTime() + 1);
         ((AccessorMinecraft) mc).setLeftClickCounter(0);
     }
 }

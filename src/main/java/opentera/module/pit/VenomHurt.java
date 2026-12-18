@@ -1,7 +1,5 @@
 package opentera.module.pit;
 
-import java.util.Objects;
-import net.minecraft.entity.Entity;
 import net.minecraft.network.play.server.S19PacketEntityStatus;
 
 public class VenomHurt {
@@ -26,9 +24,10 @@ public class VenomHurt {
         if (this == other) return true;
         if (!(other instanceof VenomHurt)) return false;
         VenomHurt that = (VenomHurt) other;
-        return that.canEqual(this)
-                && getSwing() == that.getSwing()
-                && Objects.equals(getPacket(), that.getPacket());
+        if (!that.canEqual(this) || getSwing() != that.getSwing()) return false;
+        S19PacketEntityStatus packet = getPacket();
+        S19PacketEntityStatus otherPacket = that.getPacket();
+        return packet == null ? otherPacket == null : packet.equals(otherPacket);
     }
 
     public boolean canEqual(Object other) {
@@ -39,8 +38,8 @@ public class VenomHurt {
     public int hashCode() {
         int result = 1;
         result = result * 59 + getSwing();
-        result = result * 59 + (getPacket() == null ? 43 : getPacket().hashCode());
-        return result;
+        S19PacketEntityStatus packet = getPacket();
+        return result * 59 + (packet == null ? 43 : packet.hashCode());
     }
 
     @Override

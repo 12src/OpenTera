@@ -38,8 +38,8 @@ public class PitMysticItem {
     }
 
     public static PitMysticItem fromItemStack(ItemStack stack) {
-        if (stack == null || !stack.hasTagCompound()) return null;
-        NBTTagCompound tag = stack.getTagCompound();
+        NBTTagCompound tag = stack == null ? null : stack.getTagCompound();
+        if (tag == null) return null;
         int nonce = tag.getCompoundTag("ExtraAttributes").getInteger("Nonce");
         if (nonce == 0 && HypixelUtils.isInPit()) return null;
         return CACHE.computeIfAbsent(stack, item -> parse(item, tag, nonce));
@@ -55,16 +55,17 @@ public class PitMysticItem {
             Matcher match = ENCHANTMENT.matcher(lore.getStringTagAt(i));
             if (!match.find()) continue;
             PitEnchantmentType enchantment = PitEnchantmentType.find(match.group(1), type);
+            int level = Math.max(match.group(2).length(), 1);
             if (enchantment != null) {
-                enchantments.add(new PitEnchantment(enchantment, Math.max(match.group(2).length(), 1)));
+                enchantments.add(new PitEnchantment(enchantment, level));
             }
         }
         return new PitMysticItem(stack.getDisplayName(), type, tier, Collections.unmodifiableList(enchantments), nonce);
     }
 
     public static int getNonce(ItemStack stack) {
-        if (stack == null || !stack.hasTagCompound()) return 0;
-        return stack.getTagCompound().getCompoundTag("ExtraAttributes").getInteger("Nonce");
+        NBTTagCompound tag = stack == null ? null : stack.getTagCompound();
+        return tag == null ? 0 : tag.getCompoundTag("ExtraAttributes").getInteger("Nonce");
     }
 
     public static int getLives(ItemStack stack) {
@@ -76,8 +77,9 @@ public class PitMysticItem {
     }
 
     private static int readLives(ItemStack stack, int group) {
-        if (stack == null || !stack.hasTagCompound()) return 0;
-        NBTTagList lore = stack.getTagCompound().getCompoundTag("display").getTagList("Lore", 8);
+        NBTTagCompound tag = stack == null ? null : stack.getTagCompound();
+        if (tag == null) return 0;
+        NBTTagList lore = tag.getCompoundTag("display").getTagList("Lore", 8);
         for (int i = 0; i < lore.tagCount(); i++) {
             Matcher match = LIVES.matcher(lore.getStringTagAt(i));
             if (match.find()) return Integer.parseInt(match.group(group));
@@ -90,14 +92,15 @@ public class PitMysticItem {
     }
 
     public int getEnchantmentLevel(PitEnchantmentType type) {
-        for (PitEnchantment enchantment : enchantments) {
-            if (enchantment.getType() == type) return enchantment.getLevel();
-        }
-        return 0;
+        return enchantments.stream()
+                .filter(enchantment -> enchantment.getType() == type)
+                .map(PitEnchantment::getLevel)
+                .findAny().orElse(0);
     }
 
     public int getTotalLevel() {
-        return enchantments.stream().mapToInt(PitEnchantment::getLevel).sum();
+        // Chest and threat sorting use tooltip priority, not the sum of raw levels.
+        return enchantments.stream().mapToInt(PitEnchantment::getPriority).sum();
     }
 
     public String getMysticOverview(boolean showWeak, boolean showLevels) {
@@ -143,18 +146,23 @@ public class PitMysticItem {
         if (other == this) return true;
         if (!(other instanceof PitMysticItem)) return false;
         PitMysticItem that = (PitMysticItem) other;
-        return that.canEqual(this) && getTier() == that.getTier() && getNonce() == that.getNonce()
-                && Objects.equals(getDisplayName(), that.getDisplayName()) && getType() == that.getType()
-                && Objects.equals(getEnchantments(), that.getEnchantments());
+        if (!that.canEqual(this) || getTier() != that.getTier() || getNonce() != that.getNonce()) return false;
+        if (!Objects.equals(getDisplayName(), that.getDisplayName()) || getType() != that.getType()) return false;
+        List<PitEnchantment> enchantments = getEnchantments();
+        List<PitEnchantment> otherEnchantments = that.getEnchantments();
+        return enchantments == null ? otherEnchantments == null : enchantments.equals(otherEnchantments);
     }
 
     @Override
     public int hashCode() {
         int result = 59 + getTier();
         result = result * 59 + getNonce();
-        result = result * 59 + (getDisplayName() == null ? 43 : getDisplayName().hashCode());
-        result = result * 59 + (getType() == null ? 43 : getType().hashCode());
-        return result * 59 + (getEnchantments() == null ? 43 : getEnchantments().hashCode());
+        String displayName = getDisplayName();
+        result = result * 59 + (displayName == null ? 43 : displayName.hashCode());
+        PitItemType type = getType();
+        result = result * 59 + (type == null ? 43 : type.hashCode());
+        List<PitEnchantment> enchantments = getEnchantments();
+        return result * 59 + (enchantments == null ? 43 : enchantments.hashCode());
     }
 
     @Override

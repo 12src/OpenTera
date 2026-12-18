@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.network.Packet;
 
 public class PacketDispatchEvent {
@@ -23,8 +22,10 @@ public class PacketDispatchEvent {
         if (this == other) return true;
         if (!(other instanceof PacketDispatchEvent)) return false;
         PacketDispatchEvent that = (PacketDispatchEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getPacket(), that.getPacket());
+        if (!that.canEqual(this)) return false;
+        Packet<?> packet = getPacket();
+        Packet<?> otherPacket = that.getPacket();
+        return packet == null ? otherPacket == null : packet.equals(otherPacket);
     }
 
     @Override

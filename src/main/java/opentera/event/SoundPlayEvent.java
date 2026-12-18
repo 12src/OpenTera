@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.client.audio.ISound;
 
 public class SoundPlayEvent {
@@ -32,9 +31,10 @@ public class SoundPlayEvent {
         if (this == other) return true;
         if (!(other instanceof SoundPlayEvent)) return false;
         SoundPlayEvent that = (SoundPlayEvent) other;
-        return that.canEqual(this)
-                && isCancelled() == that.isCancelled()
-                && Objects.equals(getSound(), that.getSound());
+        if (!that.canEqual(this) || isCancelled() != that.isCancelled()) return false;
+        ISound sound = getSound();
+        ISound otherSound = that.getSound();
+        return sound == null ? otherSound == null : sound.equals(otherSound);
     }
 
     @Override

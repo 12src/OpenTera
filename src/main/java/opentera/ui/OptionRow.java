@@ -240,9 +240,9 @@ public final class OptionRow {
 
         @Override
         void draw(float left, float center, float available, double mouseX, double mouseY) {
+            boolean capturing = ClickGuiState.keyCapture.isCapturing(option);
             float width = buttonWidth(available);
             float x = left + available - width;
-            boolean capturing = ClickGuiState.keyCapture.isCapturing(option);
             boolean hovered = !capturing && GuiUtils.contains(mouseX, mouseY, x, center - 15, width, 30);
             GuiUtils.roundedRect(x, center - 15, width, 30, 8, hovered ? Theme.WHITE_1A : 0x0dffffff);
             if (capturing) {
@@ -283,8 +283,8 @@ public final class OptionRow {
 
         @Override
         void draw(float left, float center, float available, double mouseX, double mouseY) {
-            float width = choiceWidth(available);
             List<String> choices = option.getValues();
+            float width = choiceWidth(available);
             TeraFont font = TeraFont.sans(10.5f);
             for (int i = 0; i < choices.size(); i++) {
                 float x = left + i * (width + 5);

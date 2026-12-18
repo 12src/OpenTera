@@ -86,12 +86,14 @@ public abstract class Widget {
         GlStateManager.popMatrix();
     }
 
-    void configure(PositionOption position, BooleanOption hideBackground, BooleanOption rounded,
-                   BooleanOption textShadow, DoubleOption scale) {
-        this.position = position;
+    void configure(BooleanOption hideBackground, BooleanOption rounded, DoubleOption scale, BooleanOption textShadow) {
         this.hideBackground = hideBackground;
         this.rounded = rounded;
-        this.textShadow = textShadow;
         this.scale = scale;
+        this.textShadow = textShadow;
+    }
+
+    void setPosition(PositionOption position) {
+        this.position = position;
     }
 }

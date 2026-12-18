@@ -19,8 +19,8 @@ import opentera.module.player.PacketAction;
 import opentera.module.player.PacketOrder;
 import opentera.module.player.Timer;
 import opentera.pit.PitEnchantmentType;
+import opentera.pit.PitMysticItem;
 import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
 
 public final class BetterVolley implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -30,6 +30,7 @@ public final class BetterVolley implements Module {
     private BooleanOption autoTimer;
     private int scroll;
     private int slot = -1;
+    private boolean replayingScroll;
     private boolean pending;
     private boolean drawing;
     private boolean releasing;
@@ -85,33 +86,38 @@ public final class BetterVolley implements Module {
 
     private void disable() {
         ModuleUtils.events().unregister(this);
-        clear();
-    }
-
-    private void clear() {
-        pending = drawing = jump = false;
-        drawn = followThrough = apex = watchHurt = scroll = 0;
+        clearShot();
+        scroll = 0;
         slot = -1;
+        replayingScroll = jump = false;
+        apex = watchHurt = 0;
         releaseTimer();
     }
 
-    private boolean volley() {
-        return PitUtils.hasEnchantment(mc.thePlayer, PitEnchantmentType.B_VOLLEY);
+    private void clearShot() {
+        pending = drawing = false;
+        drawn = followThrough = 0;
+    }
+
+    private boolean holding(PitEnchantmentType enchantment) {
+        PitMysticItem item = PitMysticItem.fromItemStack(mc.thePlayer.getHeldItem());
+        return item != null && item.hasEnchantment(enchantment);
     }
 
     private void mouse(MouseActionEvent event) {
-        if (event.isCancelled() || event.getAction() != MouseAction.ATTACK || !volley()) return;
+        if (event.isCancelled() || event.getAction() != MouseAction.ATTACK || !holding(PitEnchantmentType.B_VOLLEY)) return;
         event.setCancelled(true);
-        if (!drawing && followThrough == 0) pending = true;
+        if (!drawing && followThrough <= 0) pending = true;
     }
 
     private void draw(ClientTickStartEvent event) {
+        if (!pending) return;
         if (mc.thePlayer == null) {
-            clear();
+            clearShot();
             return;
         }
-        if (!pending) return;
-        if (mc.thePlayer.isUsingItem() || !volley()) {
+        if (mc.thePlayer.isUsingItem()) return;
+        if (!holding(PitEnchantmentType.B_VOLLEY)) {
             pending = false;
             return;
         }
@@ -125,35 +131,43 @@ public final class BetterVolley implements Module {
     }
 
     private void scroll(HotbarScrollEvent event) {
-        if (!drawing || event.getDirection() == 0) return;
+        if (replayingScroll || event.getDirection() == 0 || !drawing) return;
         scroll = event.getDirection();
         event.setCancelled(true);
     }
 
     private void input(InputUpdateStartEvent event) {
-        if (!drawing || !postponeHotbarKeys.get()) return;
+        if (!postponeHotbarKeys.get() || !drawing) return;
         for (int i = 0; i < 9; i++) {
-            while (mc.gameSettings.keyBindsHotbar[i].isPressed()) slot = i;
+            boolean pressed = false;
+            while (mc.gameSettings.keyBindsHotbar[i].isPressed()) pressed = true;
+            if (pressed) slot = i;
         }
     }
 
     private void replay(ClientTickStartEvent event) {
-        if (drawing || mc.thePlayer == null) return;
-        if (scroll != 0) mc.thePlayer.inventory.changeCurrentItem(scroll);
-        if (slot != -1) mc.thePlayer.inventory.currentItem = slot;
-        scroll = 0;
-        slot = -1;
+        if ((scroll == 0 && slot == -1) || drawing || mc.thePlayer == null) return;
+        if (scroll != 0) {
+            replayingScroll = true;
+            try {
+                mc.thePlayer.inventory.changeCurrentItem(scroll);
+            } finally {
+                replayingScroll = false;
+            }
+            scroll = 0;
+        }
+        if (slot != -1) {
+            mc.thePlayer.inventory.currentItem = slot;
+            slot = -1;
+        }
     }
 
     private void release(ItemUseStopEvent event) {
-        if (drawing && !releasing) event.setCancelled(true);
+        if (!event.isCancelled() && !releasing && drawing) event.setCancelled(true);
     }
 
     private void rotate(PlayerRotateEvent event) {
-        if (drawing && !mc.thePlayer.isUsingItem()) {
-            pending = drawing = false;
-            drawn = followThrough = 0;
-        }
+        if (drawing && !mc.thePlayer.isUsingItem()) clearShot();
         if (!drawing && followThrough == 0) return;
         event.rotate(event.getYaw(), -90);
         event.setCancelled(true);
@@ -171,7 +185,7 @@ public final class BetterVolley implements Module {
         if (mc.thePlayer.isUsingItem()) return;
         drawing = false;
         followThrough = 8;
-        if (!autoTimer.get() || !PitUtils.hasEnchantment(mc.thePlayer, PitEnchantmentType.B_FASTER_THAN_THEIR_SHADOW)) return;
+        if (!autoTimer.get() || !holding(PitEnchantmentType.B_FASTER_THAN_THEIR_SHADOW)) return;
         if (mc.thePlayer.isPotionActive(Potion.jump)) {
             watchHurt = 100;
             lastHurt = mc.thePlayer.hurtTime;
@@ -182,29 +196,35 @@ public final class BetterVolley implements Module {
     }
 
     private void move(MovementInputUpdateEvent event) {
-        if (jump) event.getMovementInput().jump = true;
+        if (!jump) return;
         jump = false;
+        event.getMovementInput().jump = true;
     }
 
     private void releaseTimer() {
-        if (slowed) timer.setOverrideSpeed(null);
+        if (!slowed) return;
         slowed = false;
+        timer.setOverrideSpeed(null);
     }
 
     private void clock(ClientTickStartEvent event) {
         releaseTimer();
-        if (mc.thePlayer == null) return;
+        if (mc.thePlayer == null) {
+            apex = watchHurt = 0;
+            return;
+        }
         if (apex > 0 && --apex == 0) {
             slowed = true;
             timer.setOverrideSpeed(1f / 17);
         }
         if (watchHurt <= 0) return;
         watchHurt--;
-        if (mc.thePlayer.hurtTime > lastHurt) {
+        boolean hurt = mc.thePlayer.hurtTime > lastHurt;
+        lastHurt = mc.thePlayer.hurtTime;
+        if (hurt) {
             watchHurt = 0;
             slowed = true;
             timer.setOverrideSpeed(0.1f);
         }
-        lastHurt = mc.thePlayer.hurtTime;
     }
 }

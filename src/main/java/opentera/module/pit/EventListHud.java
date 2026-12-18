@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -96,7 +97,7 @@ public class EventListHud implements Module {
             }
             events = schedule;
             names = labels;
-        } catch (Exception failure) {
+        } catch (IOException | RuntimeException failure) {
             LogManager.getLogger(EventListHud.class).warn("Failed to fetch the Pit event schedule", failure);
         }
     }

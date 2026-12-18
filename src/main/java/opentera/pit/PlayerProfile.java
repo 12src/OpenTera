@@ -55,11 +55,15 @@ public class PlayerProfile {
     @Override
     public int hashCode() {
         int result = 1;
-        result = result * 59 + (getUuid() == null ? 43 : getUuid().hashCode());
-        result = result * 59 + (getName() == null ? 43 : getName().hashCode());
-        result = result * 59 + (getTabName() == null ? 43 : getTabName().hashCode());
-        result = result * 59 + (getReason() == null ? 43 : getReason().hashCode());
+        result = result * 59 + fieldHash(getUuid());
+        result = result * 59 + fieldHash(getName());
+        result = result * 59 + fieldHash(getTabName());
+        result = result * 59 + fieldHash(getReason());
         return result;
+    }
+
+    private static int fieldHash(Object value) {
+        return value == null ? 43 : value.hashCode();
     }
 
     @Override

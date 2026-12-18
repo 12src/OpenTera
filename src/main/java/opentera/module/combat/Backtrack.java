@@ -1,13 +1,13 @@
 package opentera.module.combat;
 
-import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.FutureTask;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
-import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.network.NetHandlerPlayClient;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S0BPacketAnimation;
@@ -25,7 +25,6 @@ import opentera.event.AttackEntityEvent;
 import opentera.event.PacketReceiveEvent;
 import opentera.event.PlayerTickStartEvent;
 import opentera.event.RenderWorldEvent;
-import opentera.event.WorldUnloadEvent;
 import opentera.mixin.AccessorMinecraft;
 import opentera.module.Category;
 import opentera.module.Module;
@@ -51,17 +50,18 @@ public final class Backtrack implements Module {
     private ColorOption boxColor;
     private ColorOption outlineColor;
     private DoubleOption outlineWidth;
-    private final Queue<Packet<?>> pending = new ArrayDeque<>();
+    private final Queue<Packet<?>> pending = new ConcurrentLinkedQueue<>();
     private final Blink blink;
-    private EntityLivingBase target;
+    private volatile EntityLivingBase target;
     private EntityLivingBase attacked;
     private long lastAttack;
-    private Vec3 server;
+    private volatile Vec3 server;
     private Vec3 previous;
     private Vec3 current;
-    private int steps;
-    private int held;
-    private boolean exhausted;
+    private volatile int steps;
+    private volatile int held;
+    private volatile boolean exhausted;
+    private volatile boolean holding;
 
     public Backtrack(TargetUtils targeting, KillAura aura, Blink blink) {
         this.blink = blink;
@@ -115,7 +115,6 @@ public final class Backtrack implements Module {
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, WorldUnloadEvent.class, event -> reset());
         ModuleUtils.events().register(this, AttackEntityEvent.class, this::attack);
         ModuleUtils.events().register(this, PacketReceiveEvent.class, -1, this::receive);
         ModuleUtils.events().register(this, PlayerTickStartEvent.class, this::tick);
@@ -124,10 +123,12 @@ public final class Backtrack implements Module {
 
     private void disable() {
         ModuleUtils.events().unregister(this);
-        synchronized (this) {
-            release();
-            reset();
-        }
+        release();
+        target = null;
+        clearPosition();
+        attacked = null;
+        lastAttack = 0;
+        exhausted = false;
     }
 
     private void attack(AttackEntityEvent event) {
@@ -137,11 +138,12 @@ public final class Backtrack implements Module {
     }
 
     private EntityLivingBase resolve() {
-        if (aura.target() != null) return aura.target();
+        EntityLivingBase selected = aura.target();
+        if (selected != null) return selected;
         EntityPlayerSP player = mc.thePlayer;
         double reach = mc.playerController.getBlockReachDistance();
-        if (attacked != null && !attacked.isDead && attacked.worldObj == mc.theWorld
-                && System.currentTimeMillis() - lastAttack < 3000 && player.getDistanceToEntity(attacked) <= reach + 2) {
+        if (attacked != null && !attacked.isDead
+                && System.currentTimeMillis() - lastAttack <= 3000 && player.getDistanceToEntity(attacked) <= reach * 2) {
             return attacked;
         }
         return mc.theWorld.getEntitiesWithinAABB(EntityLivingBase.class,
@@ -152,104 +154,120 @@ public final class Backtrack implements Module {
                         player.rotationYaw, e))).orElse(null);
     }
 
-    private boolean canHold() {
-        if (target == null || target.isDead || exhausted || held >= delay.get() || mc.thePlayer == null
-                || disableInSpawn.get() && PitUtils.inSpawn(mc.thePlayer)) return false;
-        Vec3 eyes = mc.thePlayer.getPositionEyes(1);
-        AxisAlignedBB box = RotationUtils.hitBox(target);
-        AxisAlignedBB actual = box.offset(server.xCoord - target.posX, server.yCoord - target.posY, server.zCoord - target.posZ);
-        return RotationUtils.distanceSquared(eyes, box) < 9 && RotationUtils.distanceSquared(eyes, actual) >= 9;
+    private boolean inReach(AxisAlignedBB box) {
+        Vec3 eyes = mc.thePlayer.getPositionVector().addVector(0, mc.thePlayer.getEyeHeight(), 0);
+        return RotationUtils.distanceSquared(eyes, box) < 9;
     }
 
-    private synchronized void receive(PacketReceiveEvent event) {
-        if (event.isCancelled() || target == null || target.worldObj != mc.theWorld || mc.thePlayer == null) return;
+    private boolean canHold() {
+        EntityLivingBase entity = target;
+        Vec3 pos = server;
+        if (entity == null || entity.isDead || pos == null || mc.thePlayer == null) return false;
+        if (held >= delay.get() || exhausted || disableInSpawn.get() && PitUtils.inSpawn(mc.thePlayer)) return false;
+        AxisAlignedBB box = RotationUtils.hitBox(entity);
+        return inReach(box) && !inReach(box.offset(pos.xCoord - entity.posX, pos.yCoord - entity.posY, pos.zCoord - entity.posZ));
+    }
+
+    private boolean shouldRelease(Packet<?> packet) {
+        if (!(packet instanceof S0BPacketAnimation)) return false;
+        S0BPacketAnimation animation = (S0BPacketAnimation) packet;
+        if (animation.getAnimationType() != 1) return false;
+        Entity hit = mc.theWorld.getEntityByID(animation.getEntityID());
+        return hit == mc.thePlayer || releaseOnHit.get() && hit == target;
+    }
+
+    private void receive(PacketReceiveEvent event) {
+        if (event.isCancelled() || mc.thePlayer == null || mc.theWorld == null) return;
         Packet<?> packet = event.getPacket();
+        if (target != null) updatePosition(packet);
+        if (shouldRelease(packet)) release();
+        synchronized (pending) {
+            if (!holding && !canHold()) return;
+            holding = true;
+            pending.add(packet);
+            event.setCancelled(true);
+        }
+    }
+
+    private static Vec3 serverPosition(EntityLivingBase entity) {
+        return new Vec3(entity.serverPosX / 32.0, entity.serverPosY / 32.0, entity.serverPosZ / 32.0);
+    }
+
+    private void updatePosition(Packet<?> packet) {
+        EntityLivingBase entity = target;
         if (packet instanceof S14PacketEntity) {
             S14PacketEntity move = (S14PacketEntity) packet;
-            if (move.getEntity(mc.theWorld) == target) {
-                server = server.addVector(move.func_149062_c() / 32.0, move.func_149061_d() / 32.0,
-                        move.func_149064_e() / 32.0);
-                steps = 3;
-            }
+            if (move.getEntity(mc.theWorld) != entity) return;
+            Vec3 base = server == null ? serverPosition(entity) : server;
+            server = base.addVector(move.func_149062_c() / 32.0, move.func_149061_d() / 32.0,
+                    move.func_149064_e() / 32.0);
+            steps = 3;
         } else if (packet instanceof S18PacketEntityTeleport) {
             S18PacketEntityTeleport move = (S18PacketEntityTeleport) packet;
-            if (move.getEntityId() == target.getEntityId()) {
-                server = new Vec3(move.getX() / 32.0, move.getY() / 32.0, move.getZ() / 32.0);
-                steps = 3;
-            }
-        } else if (packet instanceof S0BPacketAnimation) {
-            S0BPacketAnimation animation = (S0BPacketAnimation) packet;
-            int id = animation.getEntityID();
-            if (animation.getAnimationType() == 1 && (id == mc.thePlayer.getEntityId()
-                    || releaseOnHit.get() && id == target.getEntityId())) {
-                release();
-                return;
-            }
+            if (move.getEntityId() != entity.getEntityId()) return;
+            server = new Vec3(move.getX() / 32.0, move.getY() / 32.0, move.getZ() / 32.0);
+            steps = 3;
         }
-        if (pending.isEmpty() && !canHold()) return;
-        pending.add(packet);
-        event.setCancelled(true);
     }
 
     @SuppressWarnings("unchecked")
     private void release() {
-        if (held >= delay.get()) exhausted = true;
-        held = 0;
-        NetHandlerPlayClient handler = mc.getNetHandler();
-        if (handler == null || !handler.getNetworkManager().isChannelOpen() || target == null || target.worldObj != mc.theWorld) {
-            pending.clear();
-            return;
-        }
-        WorldClient world = mc.theWorld;
-        Queue<FutureTask<?>> tasks = ((AccessorMinecraft) mc).getScheduledTasks();
-        synchronized (tasks) {
-            while (!pending.isEmpty()) {
-                Packet<NetHandlerPlayClient> packet = (Packet<NetHandlerPlayClient>) pending.remove();
-                tasks.add(new FutureTask<>(() -> {
-                    if (mc.getNetHandler() == handler && mc.theWorld == world) packet.processPacket(handler);
-                }, null));
+        synchronized (pending) {
+            if (held >= delay.get()) exhausted = true;
+            held = 0;
+            holding = false;
+            if (mc.getNetHandler() == null || !mc.getNetHandler().getNetworkManager().isChannelOpen()) {
+                pending.clear();
+                return;
+            }
+            Queue<FutureTask<?>> tasks = ((AccessorMinecraft) mc).getScheduledTasks();
+            Packet<?> next;
+            while ((next = pending.poll()) != null) {
+                Packet<NetHandlerPlayClient> packet = (Packet<NetHandlerPlayClient>) next;
+                synchronized (tasks) {
+                    tasks.add(new FutureTask<>(() -> packet.processPacket(mc.getNetHandler()), null));
+                }
             }
         }
     }
 
-    private synchronized void reset() {
-        pending.clear();
-        attacked = target = null;
-        current = previous = server = null;
-        held = steps = 0;
-        exhausted = false;
+    private void clearPosition() {
+        server = null;
+        previous = null;
+        current = null;
     }
 
-    private synchronized void tick(PlayerTickStartEvent event) {
+    private void tick(PlayerTickStartEvent event) {
         EntityLivingBase next = resolve();
         if (next != target || ModuleUtils.enabled(blink).get()) {
             release();
-            target = next;
             exhausted = false;
-            steps = 0;
-            if (target == null) return;
-            previous = current = server = new Vec3(target.serverPosX / 32.0, target.serverPosY / 32.0, target.serverPosZ / 32.0);
+            clearPosition();
         }
-        if (target == null) return;
-        if (mc.thePlayer.getDistanceToEntity(target) > mc.playerController.getBlockReachDistance()) exhausted = false;
-        previous = current;
+        target = next;
+        if (next == null) return;
+        if (mc.thePlayer.getDistanceToEntity(next) <= mc.playerController.getBlockReachDistance()) exhausted = false;
+        if (server == null) server = serverPosition(next);
+        previous = current == null ? server : current;
         current = steps > 0 ? interpolate(previous, server, 1.0 / steps--) : server;
-        if (!pending.isEmpty()) {
-            held++;
-            if (!canHold()) release();
-        }
+        if (!pending.isEmpty()) held++;
+        if (!canHold()) release();
     }
 
     private static Vec3 interpolate(Vec3 from, Vec3 to, double t) {
         return from.addVector((to.xCoord - from.xCoord) * t, (to.yCoord - from.yCoord) * t, (to.zCoord - from.zCoord) * t);
     }
 
-    private synchronized void render(RenderWorldEvent event) {
-        if (!showEsp.get() || pending.isEmpty() || target == null) return;
-        Vec3 pos = interpolate(previous, current, event.getPartialTicks());
-        double half = target.width / 2;
+    private void render(RenderWorldEvent event) {
+        if (!showEsp.get() || pending.isEmpty()) return;
+        EntityLivingBase entity = target;
+        Vec3 from = previous;
+        Vec3 to = current;
+        if (entity == null || from == null || to == null) return;
+        Vec3 pos = interpolate(from, to, event.getPartialTicks());
+        double half = entity.width / 2.0;
         AxisAlignedBB box = new AxisAlignedBB(pos.xCoord - half, pos.yCoord, pos.zCoord - half,
-                pos.xCoord + half, pos.yCoord + target.height, pos.zCoord + half);
+                pos.xCoord + half, pos.yCoord + entity.height, pos.zCoord + half);
         WorldRenderUtils.fill(box, boxColor.get());
         WorldRenderUtils.outline(box, outlineWidth.get(), outlineColor.get());
     }

@@ -1,5 +1,6 @@
 package opentera.command;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
 import net.minecraft.util.EnumChatFormatting;
@@ -27,10 +28,11 @@ public class BindCommand extends ClientCommand {
                     + EnumChatFormatting.RESET + " does not exist");
             return;
         }
+        List<Integer> keys = CommandUtils.parseKeys(key.get(context).toUpperCase(Locale.ROOT));
         KeybindOption binding = ModuleUtils.keybind(module);
-        binding.set(CommandUtils.parseKeys(key.get(context).toUpperCase(Locale.ROOT)));
+        binding.set(keys);
         String label = "Module " + EnumChatFormatting.YELLOW + module.getName() + EnumChatFormatting.RESET;
-        output.accept(MessageLevel.INFO, label + (binding.getKeys().isEmpty() ? " is now unbound"
+        output.accept(MessageLevel.INFO, label + (keys.isEmpty() ? " is now unbound"
                 : " is now bound to " + EnumChatFormatting.YELLOW + binding.getText()));
     }
 }

@@ -1,7 +1,6 @@
 package opentera.event;
 
 import java.util.List;
-import java.util.Objects;
 import net.minecraft.entity.Entity;
 
 public class PickEntityEvent {
@@ -28,8 +27,10 @@ public class PickEntityEvent {
         if (this == other) return true;
         if (!(other instanceof PickEntityEvent)) return false;
         PickEntityEvent that = (PickEntityEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getEntities(), that.getEntities());
+        if (!that.canEqual(this)) return false;
+        List<Entity> entities = getEntities();
+        List<Entity> otherEntities = that.getEntities();
+        return entities == null ? otherEntities == null : entities.equals(otherEntities);
     }
 
     @Override

@@ -100,7 +100,6 @@ public final class ItemSwap implements Module {
     public ItemSwap(PacketOrder order) {
         this.order = order;
         movement = new InvMove(order, this);
-        requests.add(manual);
     }
 
     public InvMove movement() {
@@ -158,6 +157,7 @@ public final class ItemSwap implements Module {
         });
         if (show.get()) WidgetUtils.show(widget);
 
+        requests.add(manual);
         EventBus events = ModuleUtils.events();
         events.register(this, CameraTurnEvent.class, event -> {
             if (inSwapScreen()) event.setCancelled(true);
@@ -169,8 +169,10 @@ public final class ItemSwap implements Module {
         events.register(this, MovementInputUpdateEvent.class, event -> {
             if (!inSwapScreen()) return;
             MovementInput input = event.getMovementInput();
-            input.moveForward = input.moveStrafe = 0;
-            input.jump = input.sneak = false;
+            input.moveForward = 0;
+            input.moveStrafe = 0;
+            input.jump = false;
+            input.sneak = false;
         });
         events.register(this, PacketSendEvent.class, -2, this::onSend);
         events.register(this, RenderScreenEvent.class, event -> {
@@ -201,7 +203,7 @@ public final class ItemSwap implements Module {
     }
 
     public static Predicate<ItemStack> identity(String name, int nonce, int maxLives, List<String> enchantments) {
-        return item -> item != null && name.equals(item.getDisplayName())
+        return item -> item != null && item.getDisplayName().equals(name)
                 && PitMysticItem.getNonce(item) == nonce
                 && (maxLives == 0 || PitMysticItem.getMaxLives(item) == maxLives)
                 && (enchantments == null || enchantments.equals(enchantments(item)));
@@ -210,11 +212,10 @@ public final class ItemSwap implements Module {
     public static int findSlot(Predicate<ItemStack> matches) {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer == null) return -1;
-        ItemStack[] inventory = mc.thePlayer.inventory.mainInventory;
         int best = -1;
         int count = 0;
-        for (int i = 0; i < inventory.length; i++) {
-            ItemStack stack = inventory[i];
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = mc.thePlayer.inventory.mainInventory[i];
             if (!matches.test(stack)) continue;
             int size = stack == null ? 0 : stack.stackSize;
             if (best == -1 || size > count) {
@@ -290,9 +291,10 @@ public final class ItemSwap implements Module {
     }
 
     public Predicate<ItemStack> equip(int slot, Predicate<ItemStack> target) {
-        Predicate<ItemStack> previous = manual.targets.get(slot);
-        if (previous == null) previous = originals.get(slot);
-        if (previous == null) previous = identity(stackAt(slot));
+        Predicate<ItemStack> previous;
+        if (manual.targets.containsKey(slot)) previous = manual.targets.get(slot);
+        else if (originals.containsKey(slot)) previous = originals.get(slot);
+        else previous = identity(stackAt(slot));
         manual.target(slot, target);
         restoring.remove(slot);
         return previous;
@@ -344,8 +346,8 @@ public final class ItemSwap implements Module {
     private int nextTarget() {
         for (int slot : TARGET_ORDER) {
             for (SwapRequest request : requests) {
+                if (!request.targets.containsKey(slot)) continue;
                 Predicate<ItemStack> target = request.targets.get(slot);
-                if (target == null) continue;
                 if (!inPlace(slot, target)) {
                     source = findSlot(target);
                     if (source != -1) {
@@ -360,9 +362,11 @@ public final class ItemSwap implements Module {
     }
 
     private boolean updateClaims() {
+        for (int slot : TARGET_ORDER) {
+            if (!originals.containsKey(slot)) remember(slot, stackAt(slot));
+        }
         boolean added = false;
         for (int slot : TARGET_ORDER) {
-            if (!originals.containsKey(slot)) remember(slot);
             if (isClaimed(slot)) {
                 claimed.add(slot);
             } else if (claimed.remove(slot) && !manual.targets.containsKey(slot)) {
@@ -373,17 +377,16 @@ public final class ItemSwap implements Module {
         return added;
     }
 
-    private void remember(int slot) {
-        ItemStack stack = stackAt(slot);
+    private void remember(int slot, ItemStack stack) {
         observed.put(slot, stack);
         originals.put(slot, identity(stack));
     }
 
     private void refreshOriginals() {
         for (int slot : TARGET_ORDER) {
-            if (!isClaimed(slot) && !manual.targets.containsKey(slot) && observed.get(slot) != stackAt(slot)) {
-                remember(slot);
-            }
+            if (isClaimed(slot) || manual.targets.containsKey(slot)) continue;
+            ItemStack stack = stackAt(slot);
+            if (observed.get(slot) != stack) remember(slot, stack);
         }
     }
 

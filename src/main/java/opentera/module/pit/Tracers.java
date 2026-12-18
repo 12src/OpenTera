@@ -28,6 +28,7 @@ import opentera.util.WorldRenderUtils;
 import org.lwjgl.opengl.GL11;
 
 public final class Tracers implements Module {
+    private static final Minecraft CLIENT = Minecraft.getMinecraft();
     private final ProfileList enemy;
     private final ProfileList watch;
     private final ProfileList truce;
@@ -103,7 +104,8 @@ public final class Tracers implements Module {
         UUID id = player.getUniqueID();
         boolean hostile = (showEnemies.get() && enemy.contains(id)) || (showWatched.get() && watch.contains(id));
         if (hostile && (!venomOnly.get() || PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM))) {
-            return GuiUtils.redToGreen(player.getDistanceToEntity(Minecraft.getMinecraft().getRenderViewEntity()) / 54f);
+            double distance = player.getDistanceToEntity(CLIENT.getRenderViewEntity());
+            return GuiUtils.redToGreen((float) (distance / 54));
         }
         return showTruces.get() && truce.contains(id) ? truceColor.get() : 0;
     }
@@ -111,32 +113,29 @@ public final class Tracers implements Module {
     private boolean hidden(EntityOtherPlayerMP player) {
         if (hideSpawn.get() && PitUtils.inSpawn(player)) return true;
         PitMysticItem pants = PitMysticItem.fromItemStack(player.getEquipmentInSlot(2));
-        if (pants != null && !pants.getEnchantments().isEmpty()) return false;
+        if (pants != null && !pants.getMysticOverview(true, false).isEmpty()) return false;
         if (PitUtils.wearsMaterial(player, "diamond")) return hideDiamond.get();
         if (PitUtils.wearsMaterial(player, "chainmail") || PitUtils.wearsMaterial(player, "iron")) return hideIron.get();
-        return hideNaked.get() && PitUtils.missingArmor(player);
+        return PitUtils.missingArmor(player) && hideNaked.get();
     }
 
     private void render(RenderWorldEvent event) {
-        RenderManager view = Minecraft.getMinecraft().getRenderManager();
+        RenderManager view = CLIENT.getRenderManager();
         Vec3 origin = ActiveRenderInfo.getPosition().addVector(view.viewerPosX, view.viewerPosY, view.viewerPosZ);
         WorldRenderUtils.beginOverlay();
-        try {
-            GL11.glLineWidth((float) lineWidth.get());
-            Tessellator tessellator = Tessellator.getInstance();
-            WorldRenderer buffer = tessellator.getWorldRenderer();
-            buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-            for (EntityOtherPlayerMP player : HypixelUtils.players()) {
-                int color = color(player);
-                if (color == 0 || hidden(player)) continue;
-                if (recolorSpawn.get() && PitUtils.inSpawn(player)) color = spawnColor.get();
-                Vec3 pos = WorldRenderUtils.position(player, event.getPartialTicks());
-                WorldRenderUtils.vertex(buffer, origin.xCoord, origin.yCoord, origin.zCoord, color);
-                WorldRenderUtils.vertex(buffer, pos.xCoord, pos.yCoord + player.height / 2, pos.zCoord, color);
-            }
-            tessellator.draw();
-        } finally {
-            WorldRenderUtils.endOverlay();
+        GL11.glLineWidth((float) lineWidth.get());
+        Tessellator tessellator = Tessellator.getInstance();
+        WorldRenderer buffer = tessellator.getWorldRenderer();
+        buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        for (EntityOtherPlayerMP player : HypixelUtils.players()) {
+            int color = color(player);
+            if (color == 0 || hidden(player)) continue;
+            if (recolorSpawn.get() && PitUtils.inSpawn(player)) color = spawnColor.get();
+            Vec3 pos = WorldRenderUtils.position(player, event.getPartialTicks());
+            WorldRenderUtils.vertex(buffer, origin.xCoord, origin.yCoord, origin.zCoord, color);
+            WorldRenderUtils.vertex(buffer, pos.xCoord, pos.yCoord + player.height / 2, pos.zCoord, color);
         }
+        tessellator.draw();
+        WorldRenderUtils.endOverlay();
     }
 }

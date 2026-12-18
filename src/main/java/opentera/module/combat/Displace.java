@@ -2,6 +2,7 @@ package opentera.module.combat;
 
 import java.util.Arrays;
 import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.GlStateManager;
@@ -48,8 +49,7 @@ public final class Displace implements Module {
     private boolean active;
     private int tick;
     private int nextHit;
-    private int attempted;
-    private boolean waiting;
+    private int attempted = Integer.MIN_VALUE;
     private boolean sprintSpent;
     private EntityLivingBase victim;
     private int hurt;
@@ -118,38 +118,52 @@ public final class Displace implements Module {
 
     private void disable() {
         ModuleUtils.events().unregister(this);
-        active = waiting = sprintSpent = false;
-        victim = arrow = cachedTarget = null;
+        active = false;
+        keepSprint.setDisplacementOverride(null);
         appliedOffset = 0;
+        arrow = victim = cachedTarget = null;
+        attempted = Integer.MIN_VALUE;
+        sprintSpent = false;
     }
 
     private void attack(AttackEntityEvent event) {
         if (event.isCancelled() || !(event.getTarget() instanceof EntityLivingBase)) return;
-        if (victim != event.getTarget()) {
-            victim = (EntityLivingBase) event.getTarget();
+        EntityLivingBase target = (EntityLivingBase) event.getTarget();
+        if (victim != target) {
+            victim = target;
             hurt = victim.hurtTime;
-            waiting = false;
             nextHit = tick;
+            attempted = Integer.MIN_VALUE;
         }
         if (tick >= nextHit) {
             nextHit = tick + 10;
             attempted = tick;
-            waiting = sprintSpent = true;
+            sprintSpent = true;
         }
     }
 
     private void update(ClientTickStartEvent event) {
         tick++;
-        if (mc.thePlayer == null || victim == null || !victim.isEntityAlive() || victim.worldObj != mc.theWorld) {
+        keepSprint.setDisplacementOverride(null);
+        if (mc.thePlayer == null || mc.theWorld == null) {
             victim = null;
-            waiting = sprintSpent = false;
+            attempted = Integer.MIN_VALUE;
+            sprintSpent = false;
             return;
         }
         if (!mc.thePlayer.isSprinting()) sprintSpent = false;
-        if (victim.hurtTime > hurt) waiting = false;
-        if (waiting && tick - attempted > 6) {
-            waiting = sprintSpent = false;
+        if (victim == null) return;
+        if (!victim.isEntityAlive()) {
+            victim = null;
+            attempted = Integer.MIN_VALUE;
+            return;
+        }
+        if (victim.hurtTime > hurt) {
+            attempted = Integer.MIN_VALUE;
+        } else if (attempted != Integer.MIN_VALUE && tick - attempted > 6) {
+            attempted = Integer.MIN_VALUE;
             nextHit = tick;
+            sprintSpent = false;
         }
         hurt = victim.hurtTime;
     }
@@ -158,36 +172,52 @@ public final class Displace implements Module {
         if (cachedTarget == target && cachedTick == tick) return cachedDirection;
         cachedTarget = target;
         cachedTick = tick;
+        cachedDirection = null;
         BlockPos center = new BlockPos(target);
         double best = 25;
-        Float yaw = null;
         for (int x = -5; x <= 5; x++) {
             for (int z = -5; z <= 5; z++) {
                 BlockPos pos = center.add(x, 0, z);
                 double dx = pos.getX() + 0.5 - target.posX;
                 double dz = pos.getZ() + 0.5 - target.posZ;
                 double distance = dx * dx + dz * dz;
-                if (distance >= best || !mc.theWorld.isBlockLoaded(pos)) continue;
-                while (pos.getY() >= 0 && mc.theWorld.isAirBlock(pos)) pos = pos.down();
-                if (pos.getY() >= 0) continue;
+                if (distance > best || !isVoid(pos)) continue;
                 best = distance;
-                yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                cachedDirection = (float) Math.toDegrees(Math.atan2(-dx, dz));
             }
         }
-        cachedDirection = yaw;
-        return yaw;
+        return cachedDirection;
+    }
+
+    private boolean isVoid(BlockPos pos) {
+        if (!mc.theWorld.isBlockLoaded(new BlockPos(pos.getX(), 0, pos.getZ()))) return false;
+        for (; pos.getY() >= 0; pos = pos.down()) {
+            if (mc.theWorld.getBlockState(pos).getBlock().getMaterial() != Material.air) return false;
+        }
+        return true;
     }
 
     boolean applies(EntityLivingBase target) {
         EntityPlayerSP player = mc.thePlayer;
-        if (!active || !overKeepSprint.get() && ModuleUtils.enabled(keepSprint).get() && !player.onGround) return false;
+        if (!active) return false;
+        if (!overKeepSprint.get()) {
+            BooleanOption enabled = ModuleUtils.enabled(keepSprint);
+            if (enabled != null && enabled.get() && !player.onGround) return false;
+        }
         if (disableInSpawn.get() && PitUtils.inSpawn(player)) return false;
         if (requiresEnchantment.get() && EnchantmentHelper.getKnockbackModifier(player) == 0) return false;
         if (requiresSomber.get() && !PitUtils.hasEnchantment(player, PitEnchantmentType.P_SOMBER)) return false;
+        if (requiresFleeing.get() && !isFleeing(player, target)) return false;
+        return !direction.getSelected().equals("Void") || nearestVoid(target) != null;
+    }
+
+    private static boolean isFleeing(EntityPlayerSP player, EntityLivingBase target) {
+        double dx = target.posX - player.posX;
+        double dz = target.posZ - player.posZ;
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance == 0) return false;
         double yaw = Math.toRadians(target.rotationYaw);
-        if (requiresFleeing.get() && (target.posZ - player.posZ) * Math.cos(yaw)
-                - (target.posX - player.posX) * Math.sin(yaw) <= 0) return false;
-        return direction.get() != 3 || nearestVoid(target) != null;
+        return -Math.sin(yaw) * (dx / distance) + Math.cos(yaw) * (dz / distance) > 0;
     }
 
     int attacksPerSecond() {
@@ -200,51 +230,50 @@ public final class Displace implements Module {
 
     float restoreYaw(float yaw) {
         float restored = yaw - appliedOffset;
+        keepSprint.setDisplacementOverride(appliedOffset != 0 ? overKeepSprint : null);
         appliedOffset = 0;
         return restored;
     }
 
-    float turn(EntityLivingBase target, float yaw) {
+    boolean canTurn(EntityLivingBase target) {
         if (!applies(target) || !overKeepSprint.get() && keepSprint.wouldCancel(target)
-                || victim == target && tick + 1 < nextHit) return yaw;
-        if ((!mc.thePlayer.isSprinting() || sprintSpent)
-                && EnchantmentHelper.getKnockbackModifier(mc.thePlayer) == 0) return yaw;
-        float original = yaw;
+                || victim == target && tick + 1 < nextHit) return false;
+        return mc.thePlayer.isSprinting() && !sprintSpent || EnchantmentHelper.getKnockbackModifier(mc.thePlayer) != 0;
+    }
+
+    float turn(EntityLivingBase target, float yaw) {
+        if (!canTurn(target)) return yaw;
         int limit = offset.get();
-        if (direction.get() == 3) {
-            Float desired = nearestVoid(target);
-            if (desired == null) return yaw;
-            yaw += MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(desired - yaw), -limit, limit);
+        String side = direction.getSelected();
+        if (side.equals("Void")) {
+            appliedOffset = MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(nearestVoid(target) - yaw), -limit, limit);
         } else {
-            boolean left = direction.get() == 1 || direction.get() == 0 && ThreadLocalRandom.current().nextBoolean();
-            yaw += left ? -limit : limit;
+            boolean right = side.equals("Right") || !side.equals("Left") && ThreadLocalRandom.current().nextBoolean();
+            appliedOffset = right ? limit : -limit;
         }
-        appliedOffset = yaw - original;
-        if (appliedOffset != 0 && overKeepSprint.get()) keepSprint.allowDisplacedHit();
-        shownAt = tick;
         arrow = target;
-        return heading = yaw;
+        heading = yaw + appliedOffset;
+        shownAt = tick;
+        return heading;
     }
 
     private void render(RenderWorldEvent event) {
         if (!showKnockback.get() || arrow == null || tick - shownAt > 10) return;
-        Vec3 pos = WorldRenderUtils.position(arrow, event.getPartialTicks()).addVector(0, 0.25, 0);
-        double dx = -Math.sin(Math.toRadians(heading));
-        double dz = Math.cos(Math.toRadians(heading));
         int color = knockbackColor.get();
+        double radians = Math.toRadians(heading);
+        double dx = -Math.sin(radians);
+        double dz = Math.cos(radians);
+        Vec3 pos = WorldRenderUtils.position(arrow, event.getPartialTicks());
         WorldRenderUtils.beginOverlay();
         GlStateManager.disableCull();
-        try {
-            Tessellator tess = Tessellator.getInstance();
-            WorldRenderer buffer = tess.getWorldRenderer();
-            buffer.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
-            WorldRenderUtils.vertex(buffer, pos.xCoord + 2 * dx, pos.yCoord, pos.zCoord + 2 * dz, color);
-            WorldRenderUtils.vertex(buffer, pos.xCoord + dz, pos.yCoord, pos.zCoord - dx, color);
-            WorldRenderUtils.vertex(buffer, pos.xCoord - dz, pos.yCoord, pos.zCoord + dx, color);
-            tess.draw();
-        } finally {
-            GlStateManager.enableCull();
-            WorldRenderUtils.endOverlay();
-        }
+        Tessellator tess = Tessellator.getInstance();
+        WorldRenderer buffer = tess.getWorldRenderer();
+        buffer.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
+        WorldRenderUtils.vertex(buffer, pos.xCoord + 2 * dx, pos.yCoord, pos.zCoord + 2 * dz, color);
+        WorldRenderUtils.vertex(buffer, pos.xCoord - dz * 0.25, pos.yCoord, pos.zCoord + dx * 0.25, color);
+        WorldRenderUtils.vertex(buffer, pos.xCoord + dz * 0.25, pos.yCoord, pos.zCoord - dx * 0.25, color);
+        tess.draw();
+        GlStateManager.enableCull();
+        WorldRenderUtils.endOverlay();
     }
 }

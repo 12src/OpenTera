@@ -112,9 +112,13 @@ public final class ProximityAlert implements Module {
         return ratio < 2.0 / 3 ? EnumChatFormatting.YELLOW : EnumChatFormatting.GREEN;
     }
 
+    private static double interpolate(double start, double end, double ratio) {
+        return start + (end - start) * ratio;
+    }
+
     private void tick() {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null || (ignoreSpawn.get() && PitUtils.inSpawn(mc.thePlayer))) {
+        if (ignoreSpawn.get() && PitUtils.inSpawn(mc.thePlayer)) {
             reset();
             return;
         }
@@ -127,8 +131,9 @@ public final class ProximityAlert implements Module {
             if (distance > range || (ignoreSpawn.get() && PitUtils.inSpawn(player))) continue;
             UUID id = player.getUniqueID();
             boolean venom = PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM);
-            boolean listed = (alertEnemies.get() && enemy.contains(id)) || (alertWatched.get() && watch.contains(id));
-            if (!listed && !(alertVenom.get() && venom && !(ignoreTruced.get() && truce.contains(id)))) continue;
+            boolean venomAlert = alertVenom.get() && venom && !(ignoreTruced.get() && truce.contains(id));
+            if (!venomAlert && !(alertEnemies.get() && enemy.contains(id))
+                    && !(alertWatched.get() && watch.contains(id))) continue;
             doublePulse |= venom;
             nearest = Math.min(nearest, distance);
             String location = PitUtils.inSpawn(player) ? PitUtils.distanceLabel(player)
@@ -141,12 +146,12 @@ public final class ProximityAlert implements Module {
             return;
         }
         double ratio = nearest / range;
-        float pitch = (float) (maxPitch.get() + (minPitch.get() - maxPitch.get()) * ratio);
+        float pitch = (float) interpolate(maxPitch.get(), minPitch.get(), ratio);
         if (repeat) {
             repeat = false;
             mc.thePlayer.playSound("note.pling", volume.get() / 100f, pitch);
         }
-        if (elapsed >= 0 && ++elapsed < minDelay.get() + (maxDelay.get() - minDelay.get()) * ratio) return;
+        if (elapsed >= 0 && ++elapsed < interpolate(minDelay.get(), maxDelay.get(), ratio)) return;
         elapsed = 0;
         repeat = doublePulse;
         mc.thePlayer.playSound("note.pling", volume.get() / 100f, pitch);

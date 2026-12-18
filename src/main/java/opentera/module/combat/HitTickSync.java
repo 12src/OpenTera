@@ -10,7 +10,6 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.network.play.client.C03PacketPlayer;
 import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.network.play.server.S19PacketEntityStatus;
@@ -93,10 +92,11 @@ public final class HitTickSync implements Module {
         enabled = true;
         reset();
         visibility();
-        ModuleUtils.events().register(this, WorldUnloadEvent.class, event -> reset());
         ModuleUtils.events().register(this, AttackEntityEvent.class, this::attack);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receive);
+        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receiveStatus);
+        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receiveChat);
         ModuleUtils.events().register(this, PacketSendEvent.class, this::send);
+        ModuleUtils.events().register(this, WorldUnloadEvent.class, event -> reset());
     }
 
     private void disable() {
@@ -112,16 +112,18 @@ public final class HitTickSync implements Module {
     }
 
     private void reset() {
-        histories.clear();
         hurts.clear();
         names.clear();
         confirmations.clear();
         recent.clear();
+        histories.clear();
         Arrays.fill(scores, 0);
         current = null;
-        ready = calibrated = false;
-        shifted = latency = 0;
+        latency = 0;
+        calibrated = false;
+        ready = false;
         allowance = margin.get();
+        shifted = 0;
     }
 
     public String state() {
@@ -129,7 +131,15 @@ public final class HitTickSync implements Module {
     }
 
     public double estimatedMillis() {
-        return calibrated ? latency : Double.NaN;
+        return latency;
+    }
+
+    public boolean hasEstimate() {
+        return calibrated;
+    }
+
+    public boolean isSynced() {
+        return ready;
     }
 
     public double marginMillis() {
@@ -144,14 +154,16 @@ public final class HitTickSync implements Module {
         return System.nanoTime() / 1_000_000.0;
     }
 
-    private void receive(PacketReceiveEvent event) {
-        if (event.getPacket() instanceof S19PacketEntityStatus) {
-            S19PacketEntityStatus packet = (S19PacketEntityStatus) event.getPacket();
-            if (packet.getOpCode() == 2) hurts.add(new TimedStatus(packet, now()));
-        } else if (event.getPacket() instanceof S02PacketChat) {
-            String name = PitUtils.healthBarName((S02PacketChat) event.getPacket());
-            if (name != null) names.add(new TimedName(name, now()));
-        }
+    private void receiveStatus(PacketReceiveEvent event) {
+        if (!(event.getPacket() instanceof S19PacketEntityStatus)) return;
+        S19PacketEntityStatus packet = (S19PacketEntityStatus) event.getPacket();
+        if (packet.getOpCode() == 2) hurts.add(new TimedStatus(packet, now()));
+    }
+
+    private void receiveChat(PacketReceiveEvent event) {
+        if (!(event.getPacket() instanceof S02PacketChat)) return;
+        String name = PitUtils.healthBarName((S02PacketChat) event.getPacket());
+        if (name != null) names.add(new TimedName(name, now()));
     }
 
     private void attack(AttackEntityEvent event) {
@@ -166,7 +178,7 @@ public final class HitTickSync implements Module {
         return history.lastHurtTime + 500 - latency;
     }
 
-    int ticksUntilHit(EntityLivingBase target) {
+    int ticksUntilHit(Entity target) {
         if (!enabled || !moveKillAuraClicks.get()) return -1;
         double time = now();
         drain(time);
@@ -177,7 +189,7 @@ public final class HitTickSync implements Module {
     }
 
     private void send(PacketSendEvent event) {
-        if (!(event.getPacket() instanceof C03PacketPlayer) || mc.theWorld == null) return;
+        if (!(event.getPacket() instanceof C03PacketPlayer)) return;
         double time = now();
         drain(time);
         if (!ready || current == null || Double.isNaN(current.lastHurtTime)) return;
@@ -202,7 +214,7 @@ public final class HitTickSync implements Module {
         }
         shifted += shift;
         Timer timer = ((AccessorMinecraft) mc).getTimer();
-        timer.elapsedPartialTicks -= shift * timer.timerSpeed / 50;
+        timer.elapsedPartialTicks -= (float) (shift * timer.timerSpeed / 50);
     }
 
     private void drain(double time) {
@@ -215,11 +227,11 @@ public final class HitTickSync implements Module {
             double previous = history.lastHurtTime;
             long ticks = Math.round((hurt.time - previous) / 50);
             double at = hurt.time;
-            double predicted = previous + ticks * 50;
-            if (ticks <= 20 && at > predicted) at = predicted + (at - predicted) * 0.2;
+            double predicted = previous + ticks * 50.0;
+            if (at > predicted && ticks <= 20) at = predicted + (at - predicted) * 0.2;
             double priorHit = ticks >= 10 && ticks <= 20 ? previous : Double.NaN;
+            boolean judged = !Double.isNaN(priorHit) && history.attackTimes.stream().anyMatch(t -> t > priorHit);
             double expected = deadline(history);
-            boolean judged = history.attackTimes.stream().anyMatch(t -> t > priorHit);
             boolean aimed = history.attackTimes.stream().anyMatch(t -> t > expected - 50 && t <= expected);
             history.entityName = target.getName();
             history.latestSample = new HitSample(hurt.time, at, priorHit, ticks, judged, aimed);
@@ -229,16 +241,19 @@ public final class HitTickSync implements Module {
         while ((name = names.poll()) != null) confirmations.put(name.name, name.time);
         for (HitHistory history : histories.values()) {
             HitSample hit = history.latestSample;
-            if (hit != null) {
-                Double confirmation = confirmations.get(history.entityName);
-                if (confirmation != null && Math.abs(hit.time - confirmation) <= 150) {
-                    record(history, hit);
-                    history.latestSample = null;
-                } else if (time - hit.time > 150) history.latestSample = null;
+            if (hit == null) continue;
+            Double confirmation = confirmations.get(history.entityName);
+            if (confirmation != null && Math.abs(confirmation - hit.time) <= 150) {
+                record(history, hit);
+            } else if (time - hit.time <= 150) {
+                continue;
             }
-            history.attackTimes.removeIf(t -> time - t > 1000);
+            history.latestSample = null;
         }
         confirmations.values().removeIf(t -> time - t > 150);
+        for (HitHistory history : histories.values()) {
+            history.attackTimes.removeIf(t -> time - t > 1000);
+        }
         histories.values().removeIf(h -> h.attackTimes.isEmpty() && !(time - h.lastHurtTime <= 1000));
     }
 
@@ -255,8 +270,9 @@ public final class HitTickSync implements Module {
         boolean[] tooEarly = new boolean[scores.length];
         for (double attack : history.attackTimes) {
             if (attack >= hit.at) break;
-            mark(possible, hit.at - 55 - attack, hit.at + 5 - attack);
-            mark(tooEarly, earliest + 5 - attack, hit.at - 55 - attack);
+            double boundary = hit.at - 50 - attack - 5;
+            mark(possible, boundary, hit.at - attack + 5);
+            mark(tooEarly, earliest - attack + 5, boundary);
         }
         int peak = 0;
         for (int i = 0; i < scores.length; i++) {
@@ -272,6 +288,7 @@ public final class HitTickSync implements Module {
     }
 
     private static void mark(boolean[] bins, double from, double to) {
-        for (int i = Math.max(0, (int) Math.ceil(from)); i < bins.length && i <= to; i++) bins[i] = true;
+        int upper = Math.min(bins.length - 1, (int) to);
+        for (int i = Math.max(0, (int) Math.ceil(from)); i <= upper; i++) bins[i] = true;
     }
 }

@@ -5,6 +5,7 @@ import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.init.Blocks;
+import net.minecraft.inventory.Container;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
@@ -28,7 +29,7 @@ import opentera.util.ModuleUtils;
 import opentera.util.RotationUtils;
 
 public class EchestSorter implements Module {
-    private S30PacketWindowItems pending;
+    private volatile S30PacketWindowItems pending;
     private int lastWindow = -1;
 
     @Override
@@ -69,8 +70,9 @@ public class EchestSorter implements Module {
         if (!HypixelUtils.isInPit()) return;
         S30PacketWindowItems packet = pending;
         if (packet == null || !(event.getScreen() instanceof GuiChest)) return;
-        ContainerChest chest = (ContainerChest) ((GuiChest) event.getScreen()).inventorySlots;
-        if (chest.windowId != packet.func_148911_c() || chest.windowId == lastWindow) return;
+        Container container = ((GuiChest) event.getScreen()).inventorySlots;
+        if (container.windowId != packet.func_148911_c() || container.windowId == lastWindow) return;
+        ContainerChest chest = (ContainerChest) container;
         if (!chest.getLowerChestInventory().getDisplayName().getUnformattedText().isEmpty() || !nearEnderChest()) return;
         pending = null;
         lastWindow = chest.windowId;

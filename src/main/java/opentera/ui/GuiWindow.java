@@ -66,14 +66,11 @@ public abstract class GuiWindow {
         float scale = getScale();
         ClickGuiState.setTransform(x, y, getScale());
         GlStateManager.pushMatrix();
-        try {
-            GlStateManager.translate(x, y, 0);
-            GlStateManager.scale(scale, scale, 1);
-            GlStateManager.translate(-x, -y, 0);
-            drawContents(localX(mouseX), localY(mouseY));
-        } finally {
-            GlStateManager.popMatrix();
-        }
+        GlStateManager.translate(x, y, 0);
+        GlStateManager.scale(scale, scale, 1);
+        GlStateManager.translate(-x, -y, 0);
+        drawContents(localX(mouseX), localY(mouseY));
+        GlStateManager.popMatrix();
     }
 
     protected final void scissor(float left, float top, float width, float height) {

@@ -32,25 +32,24 @@ public class WidgetUtils {
     public static void register(ModuleConfig config, ModuleConfigGroup group, Widget widget,
                                 String reference, Anchor refAnchor, Anchor anchor, float x, float y,
                                 boolean transparent) {
-        String name = widget.name();
         BooleanOption hide = group.addBoolean("Hide Background", transparent,
-                "Whether to draw " + name + " without its panel behind it");
+                "Whether to draw " + widget.name() + " without its panel behind it");
         BooleanOption rounded = group.addBoolean("Rounded Corners", true,
-                "Whether the panel behind " + name + " has rounded corners");
-        group.addBoolean("Drop Shadow", true, "Whether the panel behind " + name + " casts a shadow");
+                "Whether the panel behind " + widget.name() + " has rounded corners");
+        group.addBoolean("Drop Shadow", true, "Whether the panel behind " + widget.name() + " casts a shadow");
         BooleanOption shadow = widget.vanillaOption() == null ? null :
                 group.addBoolean("Text Shadow", hide.getPreset() && widget.vanillaOption().getPreset(),
-                        "Whether to draw " + name + " with a drop shadow behind its text");
-        DoubleOption scale = group.addDouble("Scale", 1, 0, 2, 2, "x", "How big " + name + " is drawn");
+                        "Whether to draw " + widget.name() + " with a drop shadow behind its text");
+        DoubleOption scale = group.addDouble("Scale", 1, 0, 2, 2, "x", "How big " + widget.name() + " is drawn");
         configure(config, widget, hide, rounded, shadow, scale, reference, refAnchor, anchor, x, y);
     }
 
     public static void configure(ModuleConfig config, Widget widget, BooleanOption hide, BooleanOption rounded,
                                  BooleanOption shadow, DoubleOption scale, String reference, Anchor refAnchor,
                                  Anchor anchor, float x, float y) {
-        PositionOption position = config.getOrCreateGroup("Positions").addPosition(widget.name(), reference,
-                refAnchor, anchor, x, y, "Where " + widget.name() + " sits on the screen");
-        widget.configure(position, hide, rounded, shadow, scale);
+        widget.configure(hide, rounded, scale, shadow);
+        widget.setPosition(config.getOrCreateGroup("Positions").addPosition(widget.name(), reference,
+                refAnchor, anchor, x, y, "Where " + widget.name() + " sits on the screen"));
         registered.add(widget);
     }
 
@@ -75,10 +74,11 @@ public class WidgetUtils {
         PositionOption pos = widget.position();
         Widget parent = depth < MAX_DEPTH ? reference(pos) : null;
         float origin = parent == null ? 0 : coordinate(parent, horizontal, depth + 1);
+        float span = size(parent, horizontal);
         Anchor target = parent == null ? pos.getAnchor() : pos.getRefAnchor();
-        float offset = horizontal ? pos.getX() : pos.getY();
-        return origin + size(parent, horizontal) * fraction(target, horizontal)
-                - size(widget, horizontal) * fraction(pos.getAnchor(), horizontal) + offset;
+        return origin + span * fraction(target, horizontal)
+                - size(widget, horizontal) * fraction(pos.getAnchor(), horizontal)
+                + (horizontal ? pos.getX() : pos.getY());
     }
 
     private static float fraction(Anchor anchor, boolean horizontal) {
@@ -105,10 +105,9 @@ public class WidgetUtils {
             if (other == widget || dependsOn(other, widget)) continue;
             float gap = Math.max(gap(x, widget.scaledWidth(), screenX(other), other.scaledWidth()),
                     gap(y, widget.scaledHeight(), screenY(other), other.scaledHeight()));
-            if (gap <= distance) {
-                closest = other;
-                distance = gap;
-            }
+            if (gap > distance) continue;
+            closest = other;
+            distance = gap;
         }
         return closest;
     }
@@ -128,14 +127,11 @@ public class WidgetUtils {
     public static void attach(Widget widget, Widget other, float x, float y) {
         float left = screenX(other);
         float top = screenY(other);
-        float width = widget.scaledWidth();
-        float height = widget.scaledHeight();
-        float otherWidth = other.scaledWidth();
-        float otherHeight = other.scaledHeight();
-        int[] column = closestPair(x, width, left, otherWidth);
-        int[] row = closestPair(y, height, top, otherHeight);
+        int[] column = closestPair(x, widget.scaledWidth(), left, other.scaledWidth());
+        int[] row = closestPair(y, widget.scaledHeight(), top, other.scaledHeight());
         widget.position().set(other.name(), Anchor.at(column[0], row[0]), Anchor.at(column[1], row[1]),
-                offset(x, width, left, otherWidth, column), offset(y, height, top, otherHeight, row));
+                offset(x, widget.scaledWidth(), left, other.scaledWidth(), column),
+                offset(y, widget.scaledHeight(), top, other.scaledHeight(), row));
     }
 
     private static int[] closestPair(float start, float size, float other, float otherSize) {

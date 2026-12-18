@@ -15,11 +15,14 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(RendererLivingEntity.class)
 public class MixinRendererLivingEntity {
+    @Unique
+    private static final Minecraft CLIENT = Minecraft.getMinecraft();
 
     @Unique
     private static RenderNameEvent postNameEvent(EntityLivingBase entity, EntityPlayer viewer) {
+        boolean invisible = entity.isInvisibleToPlayer(viewer);
         RenderNameEvent event = new RenderNameEvent(entity, entity.isSneaking(),
-                RendererLivingEntity.NAME_TAG_RANGE, entity.isInvisibleToPlayer(viewer));
+                RendererLivingEntity.NAME_TAG_RANGE, invisible);
         ModuleUtils.events().post(event);
         return event;
     }
@@ -33,13 +36,13 @@ public class MixinRendererLivingEntity {
     @Redirect(method = "renderName(Lnet/minecraft/entity/EntityLivingBase;DDD)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/entity/EntityLivingBase;isSneaking()Z"))
     public boolean isNameSneaking(EntityLivingBase entity) {
-        return postNameEvent(entity, Minecraft.getMinecraft().thePlayer).isSneaking();
+        return postNameEvent(entity, CLIENT.thePlayer).isSneaking();
     }
 
     @Redirect(method = "renderName(Lnet/minecraft/entity/EntityLivingBase;DDD)V", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/renderer/entity/RendererLivingEntity;NAME_TAG_RANGE:F"))
     public float getNameRange(EntityLivingBase entity, double x, double y, double z) {
-        return postNameEvent(entity, Minecraft.getMinecraft().thePlayer).getRange();
+        return postNameEvent(entity, CLIENT.thePlayer).getRange();
     }
 
     @Redirect(method = "doRender(Lnet/minecraft/entity/EntityLivingBase;DDDFF)V", at = @At(value = "INVOKE",

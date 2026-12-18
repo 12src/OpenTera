@@ -33,7 +33,7 @@ public final class AutoTool implements Module {
     private BooleanOption fromInventory;
     private BooleanOption ignoreInteractive;
     private int previous = -1;
-    private int selected;
+    private int selected = -1;
 
     public AutoTool(ItemSwap items, DarkSwap dark, PacketOrder order, KillAura aura) {
         this.items = items;
@@ -68,32 +68,33 @@ public final class AutoTool implements Module {
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::tick);
+        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::selectWeapon);
+        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::restore);
         ModuleUtils.events().register(this, MouseActionEvent.class, this::mouse);
     }
 
     private void disable() {
         ModuleUtils.events().unregister(this);
-        restore();
-    }
-
-    private void restore() {
-        if (previous != -1 && mc.thePlayer != null && mc.thePlayer.inventory.currentItem == selected) {
-            mc.thePlayer.inventory.currentItem = previous;
-        }
         previous = -1;
     }
 
-    private void tick(ClientTickStartEvent event) {
-        if (mc.thePlayer == null) {
+    private void restore(ClientTickStartEvent event) {
+        if (previous == -1 || mc.thePlayer == null) return;
+        if (mc.thePlayer.inventory.currentItem != selected) {
             previous = -1;
             return;
         }
-        if (previous != -1 && mc.thePlayer.inventory.currentItem != selected) previous = -1;
-        if (previous != -1 && (mc.currentScreen != null || !mc.gameSettings.keyBindAttack.isKeyDown()
-                || aura.isAttacking()) && order.allows(PacketAction.SLOT)) restore();
-        if (!aura.isAttacking() || mc.playerController.isInCreativeMode() || PitUtils.isWeapon(mc.thePlayer.getHeldItem())) return;
-        for (int i = 0; i < (fromInventory.get() ? 36 : 9); i++) {
+        if (mc.currentScreen == null && mc.gameSettings.keyBindAttack.isKeyDown()) return;
+        if (aura.isAttacking() || !order.allows(PacketAction.SLOT)) return;
+        mc.thePlayer.inventory.currentItem = previous;
+        previous = -1;
+    }
+
+    private void selectWeapon(ClientTickStartEvent event) {
+        if (mc.thePlayer == null || !aura.isAttacking() || mc.playerController.isInCreativeMode()
+                || PitUtils.isWeapon(mc.thePlayer.getHeldItem())) return;
+        int limit = fromInventory.get() ? 36 : 9;
+        for (int i = 0; i < limit; i++) {
             if (PitUtils.isWeapon(mc.thePlayer.inventory.mainInventory[i])) {
                 select(i);
                 break;
@@ -105,22 +106,22 @@ public final class AutoTool implements Module {
         if (stack == null) return 1;
         float speed = stack.getStrVsBlock(block);
         int level = EnchantmentHelper.getEnchantmentLevel(Enchantment.efficiency.effectId, stack);
-        return level > 0 && speed > 1 ? speed + level * level + 1 : speed;
+        return speed > 1 && level > 0 ? speed + (level * level + 1) : speed;
     }
 
     private boolean select(int slot) {
         InventoryPlayer inventory = mc.thePlayer.inventory;
         if (slot < 9) {
             if (!order.allows(PacketAction.SLOT)) return false;
-            if (previous < 0) previous = inventory.currentItem;
+            if (previous == -1) previous = inventory.currentItem;
             selected = slot;
             inventory.currentItem = slot;
             return false;
         }
-        if (!items.hasManualTarget(inventory.currentItem)) {
-            dark.relinquish(inventory.currentItem);
-            items.equip(inventory.currentItem, ItemSwap.identity(inventory.mainInventory[slot]));
-        }
+        int current = inventory.currentItem;
+        if (items.hasManualTarget(current)) return false;
+        dark.relinquish(current);
+        items.equip(current, ItemSwap.identity(mc.thePlayer.inventory.mainInventory[slot]));
         return true;
     }
 
@@ -133,14 +134,14 @@ public final class AutoTool implements Module {
         Block block = mc.theWorld.getBlockState(hit.getBlockPos()).getBlock();
         if (block.getMaterial() == Material.air || ignoreInteractive.get()
                 && (block instanceof BlockContainer || block == Blocks.crafting_table || block == Blocks.anvil)) return;
-        float best = strength(mc.thePlayer.getHeldItem(), block);
         int slot = -1;
-        for (int i = 0; i < (fromInventory.get() ? 36 : 9); i++) {
+        float best = strength(mc.thePlayer.getHeldItem(), block);
+        int limit = fromInventory.get() ? 36 : 9;
+        for (int i = 0; i < limit; i++) {
             float speed = strength(mc.thePlayer.inventory.mainInventory[i], block);
-            if (speed > best) {
-                best = speed;
-                slot = i;
-            }
+            if (speed <= best) continue;
+            best = speed;
+            slot = i;
         }
         if (slot != -1 && select(slot) && event.getAction() == MouseAction.ATTACK) event.setCancelled(true);
     }

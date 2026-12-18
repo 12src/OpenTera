@@ -2,8 +2,6 @@ package opentera.module.pit;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.projectile.EntityArrow;
 import net.minecraft.util.Vec3;
 
@@ -58,13 +56,17 @@ public class PinShot {
         if (this == other) return true;
         if (!(other instanceof PinShot)) return false;
         PinShot that = (PinShot) other;
-        return that.canEqual(this)
-                && getDuration() == that.getDuration()
-                && getAge() == that.getAge()
-                && getDeathTick() == that.getDeathTick()
-                && Objects.equals(getArrow(), that.getArrow())
-                && Objects.equals(getTrajectory(), that.getTrajectory())
-                && Objects.equals(getPath(), that.getPath());
+        if (!that.canEqual(this) || getDuration() != that.getDuration()
+                || getAge() != that.getAge() || getDeathTick() != that.getDeathTick()) return false;
+        EntityArrow arrow = getArrow();
+        EntityArrow otherArrow = that.getArrow();
+        if (arrow == null ? otherArrow != null : !arrow.equals(otherArrow)) return false;
+        List<Vec3> trajectory = getTrajectory();
+        List<Vec3> otherTrajectory = that.getTrajectory();
+        if (trajectory == null ? otherTrajectory != null : !trajectory.equals(otherTrajectory)) return false;
+        List<Vec3> path = getPath();
+        List<Vec3> otherPath = that.getPath();
+        return path == null ? otherPath == null : path.equals(otherPath);
     }
 
     public boolean canEqual(Object other) {
@@ -77,9 +79,12 @@ public class PinShot {
         result = result * 59 + getDuration();
         result = result * 59 + getAge();
         result = result * 59 + getDeathTick();
-        result = result * 59 + (getArrow() == null ? 43 : getArrow().hashCode());
-        result = result * 59 + (getTrajectory() == null ? 43 : getTrajectory().hashCode());
-        result = result * 59 + (getPath() == null ? 43 : getPath().hashCode());
+        EntityArrow arrow = getArrow();
+        result = result * 59 + (arrow == null ? 43 : arrow.hashCode());
+        List<Vec3> trajectory = getTrajectory();
+        result = result * 59 + (trajectory == null ? 43 : trajectory.hashCode());
+        List<Vec3> path = getPath();
+        result = result * 59 + (path == null ? 43 : path.hashCode());
         return result;
     }
 

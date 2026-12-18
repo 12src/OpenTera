@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.util.BlockPos;
 
 public class BlockUpdateEvent {
@@ -23,8 +22,10 @@ public class BlockUpdateEvent {
         if (this == other) return true;
         if (!(other instanceof BlockUpdateEvent)) return false;
         BlockUpdateEvent that = (BlockUpdateEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getPos(), that.getPos());
+        if (!that.canEqual(this)) return false;
+        BlockPos pos = getPos();
+        BlockPos otherPos = that.getPos();
+        return pos == null ? otherPos == null : pos.equals(otherPos);
     }
 
     @Override

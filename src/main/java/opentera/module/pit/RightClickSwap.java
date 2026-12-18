@@ -1,9 +1,11 @@
 package opentera.module.pit;
 
-import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiInventory;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.init.Blocks;
+import net.minecraft.inventory.Slot;
+import net.minecraft.item.ItemArmor;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.MovingObjectPosition;
 import opentera.config.BooleanOption;
@@ -70,23 +72,23 @@ public final class RightClickSwap implements Module {
     }
 
     private boolean equip(int position, ItemStack stack) {
-        Predicate<ItemStack> target = ItemSwap.identity(stack);
-        if (ItemSwap.inPlace(-position, target)) return false;
+        if (ItemSwap.inPlace(-position, ItemSwap.identity(stack))) return false;
         dark.relinquish(-position);
-        swaps.equip(-position, target);
+        swaps.equip(-position, ItemSwap.identity(stack));
         return true;
     }
 
     private void onUse(MouseActionEvent event) {
         if (event.isCancelled() || !inWorld.get() || event.getAction() != MouseAction.USE) return;
         ItemStack stack = mc.thePlayer.getHeldItem();
-        int position = ItemSwap.armorSlot(stack);
-        if (position == 0 || mc.thePlayer.inventory.armorInventory[position - 1] == null) return;
+        if (stack == null || !(stack.getItem() instanceof ItemArmor)) return;
         PitMysticItem mystic = PitMysticItem.fromItemStack(stack);
         if (mystic != null && mystic.hasEnchantment(PitEnchantmentType.P_TRASH_PANDA)) return;
         MovingObjectPosition hit = mc.objectMouseOver;
         if (mc.theWorld != null && hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
                 && hit.getBlockPos() != null && mc.theWorld.getBlockState(hit.getBlockPos()).getBlock() == Blocks.ender_chest) return;
+        int position = EntityLiving.getArmorPosition(stack);
+        if (position == 0 || mc.thePlayer.inventory.armorInventory[position - 1] == null) return;
         if (!equip(position, stack)) return;
         ((AccessorMinecraft) mc).setRightClickDelayTimer(4);
         event.setCancelled(true);
@@ -95,8 +97,10 @@ public final class RightClickSwap implements Module {
     private void onClick(SlotClickEvent event) {
         if (event.isCancelled() || !inInventory.get() || event.getMode() != 0 || event.getButton() != 1
                 || event.getSlotId() < 9 || !(mc.currentScreen instanceof GuiInventory)
-                || mc.thePlayer.inventory.getItemStack() != null || event.getSlot() == null || !event.getSlot().getHasStack()) return;
-        ItemStack stack = event.getSlot().getStack();
+                || mc.thePlayer.inventory.getItemStack() != null) return;
+        Slot slot = event.getSlot();
+        if (slot == null || !slot.getHasStack()) return;
+        ItemStack stack = slot.getStack();
         int position = ItemSwap.armorSlot(stack);
         if (position == 0 ? !macros.rightClick(stack) : !equip(position, stack)) return;
         event.setCancelled(true);

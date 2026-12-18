@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.client.particle.EntityFX;
 
 public class ParticleSpawnEvent {
@@ -23,8 +22,10 @@ public class ParticleSpawnEvent {
         if (this == other) return true;
         if (!(other instanceof ParticleSpawnEvent)) return false;
         ParticleSpawnEvent that = (ParticleSpawnEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getParticle(), that.getParticle());
+        if (!that.canEqual(this)) return false;
+        EntityFX particle = getParticle();
+        EntityFX otherParticle = that.getParticle();
+        return particle == null ? otherParticle == null : particle.equals(otherParticle);
     }
 
     @Override

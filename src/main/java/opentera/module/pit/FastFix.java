@@ -61,9 +61,12 @@ public final class FastFix implements Module {
         previous = null;
     }
 
-    private static double multiplier(IAttributeInstance speed, UUID id) {
-        AttributeModifier modifier = speed.getModifier(id);
-        return modifier == null ? 1 : 1 + modifier.getAmount();
+    private static final class SpeedModifiers {
+        static final UUID[] IDS = {
+                AccessorEntityLivingBase.getSprintingSpeedBoostModifierUuid(),
+                speedModifier(Potion.moveSpeed),
+                speedModifier(Potion.moveSlowdown)
+        };
     }
 
     private static UUID speedModifier(Potion effect) {
@@ -72,8 +75,11 @@ public final class FastFix implements Module {
 
     private static boolean boosted() {
         IAttributeInstance speed = Minecraft.getMinecraft().thePlayer.getEntityAttribute(SharedMonsterAttributes.movementSpeed);
-        double value = speed.getAttributeValue() / multiplier(speed, AccessorEntityLivingBase.getSprintingSpeedBoostModifierUuid())
-                / multiplier(speed, speedModifier(Potion.moveSpeed)) / multiplier(speed, speedModifier(Potion.moveSlowdown));
+        double value = speed.getAttributeValue();
+        for (UUID id : SpeedModifiers.IDS) {
+            AttributeModifier modifier = speed.getModifier(id);
+            if (modifier != null) value /= 1 + modifier.getAmount();
+        }
         return value > 0.101;
     }
 
@@ -95,7 +101,7 @@ public final class FastFix implements Module {
             previous = null;
             return;
         }
-        if (settleTicks-- > 0 || mc.thePlayer.isPotionActive(Potion.poison)
+        if (settleTicks-- > 0 || mc.thePlayer.getActivePotionEffect(Potion.poison) != null
                 || swaps.ownsInventory() || swaps.isClaimed(-2)) return;
         if (!ItemSwap.inPlace(-2, FAST) || boosted() || !ItemSwap.available(EMPTY)) return;
         previous = swaps.equip(-2, EMPTY);

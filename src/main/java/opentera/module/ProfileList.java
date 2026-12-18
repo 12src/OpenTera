@@ -67,6 +67,7 @@ public class ProfileList implements Module {
     private final Queue<List<PlayerProfile>> imports = new ConcurrentLinkedQueue<>();
     private volatile boolean importing;
     private BooleanOption attack;
+    private boolean loaded;
     private boolean unreadable;
     private Denicker aliases;
 
@@ -98,9 +99,18 @@ public class ProfileList implements Module {
         file = persistent ? ConfigStore.DIRECTORY.resolve("data/" + name.toLowerCase(Locale.ROOT) + ".json") : null;
         roniFile = roniName == null ? null : Paths.get("./roni-mod").resolve(roniName);
         this.legacyKey = legacyKey;
+    }
+
+    // Standalone commands can access the list without module initialization.
+    private void ensureLoaded() {
+        if (loaded) return;
+        loaded = true;
         try {
             load();
-        } catch (IOException | JsonParseException failure) {
+        } catch (JsonParseException failure) {
+            unreadable = true;
+            LOGGER.warn("Ignoring unreadable {} list {}", name, file, failure);
+        } catch (IOException failure) {
             unreadable = true;
             LOGGER.error("Failed to load the {} list", name, failure);
         }
@@ -142,18 +152,22 @@ public class ProfileList implements Module {
             group.addButton("Import from Old Tera Mod", "Adds everyone in the old Tera mod's "
                     + legacyKey + " under " + LEGACY_DIR).observe(this::importLegacy);
         }
+        ensureLoaded();
         ModuleUtils.events().register(this, ClientTickEndEvent.class, this::onTick);
     }
 
     public List<PlayerProfile> getProfiles() {
+        ensureLoaded();
         return Collections.unmodifiableList(profiles);
     }
 
     public PlayerProfile find(String player) {
+        ensureLoaded();
         return byName.get(player.toLowerCase(Locale.ROOT));
     }
 
     public PlayerProfile find(UUID id) {
+        ensureLoaded();
         PlayerProfile entry = byId.get(id);
         if (entry != null) return entry;
         if (aliases != null && HypixelUtils.isSyntheticId(id)) {
@@ -175,16 +189,19 @@ public class ProfileList implements Module {
     }
 
     public void add(PlayerProfile profile) {
+        ensureLoaded();
         profiles.add(profile);
         reindex();
     }
 
     public void remove(PlayerProfile profile) {
+        ensureLoaded();
         profiles.remove(profile);
         reindex();
     }
 
     public void clear() {
+        ensureLoaded();
         profiles.clear();
         reindex();
     }
@@ -220,7 +237,10 @@ public class ProfileList implements Module {
     private void load() throws IOException {
         if (file == null || Files.notExists(file)) return;
         JsonElement root = read(file);
-        if (root == null || !root.isJsonArray()) throw new IOException("Expected a list in " + file);
+        if (root == null || !root.isJsonArray()) {
+            unreadable = true;
+            return;
+        }
         for (JsonElement item : root.getAsJsonArray()) {
             if (!item.isJsonObject()) continue;
             JsonObject object = item.getAsJsonObject();
@@ -235,6 +255,7 @@ public class ProfileList implements Module {
 
     public void save() throws IOException {
         if (file == null) return;
+        ensureLoaded();
         if (unreadable) throw new IOException("Refusing to overwrite unreadable list " + file);
         JsonArray entries = new JsonArray();
         for (PlayerProfile profile : profiles) {
@@ -356,31 +377,28 @@ public class ProfileList implements Module {
     }
 
     private void resolveNames(Map<UUID, String> players) {
-        try {
-            List<PlayerProfile> incoming = new ArrayList<>();
-            long start = System.currentTimeMillis();
-            long last = start;
-            int total = players.size();
-            int done = 0;
-            for (Map.Entry<UUID, String> entry : players.entrySet()) {
-                String player = lookupName(entry.getKey());
-                if (player != null) {
-                    String reason = entry.getValue();
-                    incoming.add(new PlayerProfile(entry.getKey(), player, player, reason.isEmpty() ? null : reason));
-                }
-                done++;
-                long now = System.currentTimeMillis();
-                if (now - last < 3000) continue;
-                last = now;
-                long remaining = (now - start) * (total - done) / done;
-                progress.add("Importing into the " + YELLOW + name + RESET + " list: " + YELLOW + done + "/" + total
-                        + GRAY + " (" + done * 100 / total + "%)" + RESET + ", about " + YELLOW
-                        + duration(remaining) + RESET + " left");
+        List<PlayerProfile> incoming = new ArrayList<>();
+        long start = System.currentTimeMillis();
+        long last = start;
+        int total = players.size();
+        int done = 0;
+        for (Map.Entry<UUID, String> entry : players.entrySet()) {
+            String player = lookupName(entry.getKey());
+            if (player != null) {
+                String reason = entry.getValue();
+                incoming.add(new PlayerProfile(entry.getKey(), player, player, reason.isEmpty() ? null : reason));
             }
-            imports.add(incoming);
-        } finally {
-            importing = false;
+            done++;
+            long now = System.currentTimeMillis();
+            if (now - last < 3000) continue;
+            last = now;
+            long remaining = (now - start) * (total - done) / done;
+            progress.add("Importing into the " + YELLOW + name + RESET + " list: " + YELLOW + done + "/" + total
+                    + GRAY + " (" + done * 100 / total + "%)" + RESET + ", about " + YELLOW
+                    + duration(remaining) + RESET + " left");
         }
+        imports.add(incoming);
+        importing = false;
     }
 
     private static PlayerProfile refresh(PlayerProfile entry) {
@@ -394,6 +412,7 @@ public class ProfileList implements Module {
     }
 
     public void onTick(ClientTickEndEvent event) {
+        ensureLoaded();
         String message;
         while ((message = progress.poll()) != null) MessageUtils.send(MessageLevel.INFO, message);
         List<PlayerProfile> incoming;

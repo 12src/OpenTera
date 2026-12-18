@@ -5,9 +5,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
@@ -36,6 +39,8 @@ import opentera.util.ModuleUtils;
 import opentera.util.PitUtils;
 
 public final class PinTimer implements Module {
+    public static final int[] DURATION = {60, 100, 200};
+
     private final Minecraft mc = Minecraft.getMinecraft();
     private final VenomTimer venom;
     private final ProfileList enemy;
@@ -46,8 +51,7 @@ public final class PinTimer implements Module {
     private IntOption volume;
     private DoubleOption pitch;
     private BooleanOption listedOnly;
-    private static final int[] DURATION = {60, 100, 200};
-    private final Map<UUID, Integer> expires = new HashMap<>();
+    private final Map<UUID, Integer> timers = new HashMap<>();
     private final Map<UUID, Deque<AxisAlignedBB>> history = new HashMap<>();
     private final Map<UUID, Integer> counts = new HashMap<>();
     private final Map<UUID, Integer> hits = new HashMap<>();
@@ -98,34 +102,39 @@ public final class PinTimer implements Module {
     }
 
     public int remainingTicks(UUID id) {
-        return Math.max(0, expires.getOrDefault(id, 0) - tick);
+        return timers.getOrDefault(id, 0);
     }
 
     private void unload(WorldUnloadEvent event) {
-        expires.clear();
-        shots.clear();
+        timers.clear();
         history.clear();
         counts.clear();
         hits.clear();
-        tick = level = 0;
+        shots.clear();
+        tick = 0;
         released = -10;
     }
 
     private void release(ItemUseStopEvent event) {
         if (event.isCancelled() || mc.thePlayer == null) return;
+        int pin = PitUtils.enchantmentLevel(mc.thePlayer, PitEnchantmentType.B_PIN_DOWN);
+        if (pin == 0) return;
         released = tick;
-        level = PitUtils.enchantmentLevel(mc.thePlayer, PitEnchantmentType.B_PIN_DOWN);
+        level = pin;
     }
 
     private void arrow(ArrowVelocityEvent event) {
+        if (mc.thePlayer == null) return;
         EntityArrow arrow = event.getArrow();
-        if (mc.thePlayer == null || !(arrow.shootingEntity instanceof EntityPlayer)) return;
+        if (!(arrow.shootingEntity instanceof EntityPlayer)) return;
         EntityPlayer shooter = (EntityPlayer) arrow.shootingEntity;
         int pin = shooter == mc.thePlayer ? (tick - released <= 10 ? level : 0)
                 : PitUtils.enchantmentLevel(shooter, PitEnchantmentType.B_PIN_DOWN);
-        double speed = new Vec3(arrow.motionX, arrow.motionY, arrow.motionZ).lengthVector();
+        double speed = Math.sqrt(arrow.motionX * arrow.motionX + arrow.motionY * arrow.motionY
+                + arrow.motionZ * arrow.motionZ);
+        if (speed < 2.9) pin = 0;
         shots.removeIf(shot -> shot.getArrow() == arrow);
-        if (pin <= 0 || speed < 2.9) shots.add(new PinShot(arrow, 0, Collections.emptyList()));
+        if (pin == 0) shots.add(new PinShot(arrow, 0, Collections.emptyList()));
         else shots.add(new PinShot(arrow, DURATION[Math.min(pin, DURATION.length) - 1], ArrowUtils.trajectory(arrow)));
     }
 
@@ -133,38 +142,36 @@ public final class PinTimer implements Module {
         UUID id = player.getUniqueID();
         Deque<AxisAlignedBB> boxes = history.computeIfAbsent(id, key -> new ArrayDeque<>());
         boxes.addLast(player.getEntityBoundingBox().expand(0.6, 0.6, 0.6));
-        if (boxes.size() > 10) boxes.removeFirst();
-        int arrows = player.getArrowCountInEntity();
-        Integer last = counts.put(id, arrows);
-        if (last != null && arrows > last) hits.put(id, tick);
+        while (boxes.size() > 10) boxes.pollFirst();
+        Integer last = counts.put(id, player.getArrowCountInEntity());
+        if (last != null && player.getArrowCountInEntity() > last) hits.put(id, tick);
     }
 
-    private boolean intersects(List<Vec3> points, int start, int end, UUID id) {
+    private static boolean intersects(List<Vec3> points, int start, int end, Iterable<AxisAlignedBB> boxes) {
         for (int i = Math.max(0, start); i < Math.min(end, points.size() - 1); i++) {
-            Vec3 from = points.get(i), to = points.get(i + 1);
-            for (AxisAlignedBB box : history.get(id)) {
+            for (AxisAlignedBB box : boxes) {
+                Vec3 from = points.get(i), to = points.get(i + 1);
                 if (box.isVecInside(from) || box.isVecInside(to) || box.calculateIntercept(from, to) != null) return true;
             }
         }
         return false;
     }
 
-    private PinShot match(EntityPlayer victim) {
-        UUID id = victim.getUniqueID();
+    private PinShot match(EntityPlayer victim, int hitTick) {
+        Deque<AxisAlignedBB> boxes = history.get(victim.getUniqueID());
         PinShot nearest = null;
         double distance = Double.MAX_VALUE;
         for (PinShot shot : shots) {
-            if (shot.getArrow().shootingEntity == victim || shot.getDeathTick() < 0
-                    || Math.abs(shot.getDeathTick() - hits.get(id)) > 10) continue;
+            if (shot.getDeathTick() < 0 || Math.abs(hitTick - shot.getDeathTick()) > 10
+                    || shot.getArrow().shootingEntity == victim) continue;
             List<Vec3> path = shot.getPath();
-            if (path.isEmpty() || !intersects(path, 0, path.size(), id)
-                    && !intersects(shot.getTrajectory(), shot.getAge() - 10, shot.getAge() + 2, id)) continue;
+            if (!intersects(path, 0, path.size(), boxes)
+                    && !intersects(shot.getTrajectory(), shot.getAge() - 10, shot.getAge() + 2, boxes)) continue;
             Vec3 end = path.get(path.size() - 1);
             double d = victim.getDistanceSq(end.xCoord, end.yCoord, end.zCoord);
-            if (d < distance) {
-                nearest = shot;
-                distance = d;
-            }
+            if (d >= distance) continue;
+            nearest = shot;
+            distance = d;
         }
         return nearest;
     }
@@ -177,38 +184,47 @@ public final class PinTimer implements Module {
     private void update(ClientTickStartEvent event) {
         if (mc.thePlayer == null || mc.theWorld == null) return;
         tick++;
-        expires.entrySet().removeIf(entry -> {
+        Iterator<Map.Entry<UUID, Integer>> active = timers.entrySet().iterator();
+        while (active.hasNext()) {
+            Map.Entry<UUID, Integer> entry = active.next();
             EntityPlayer player = mc.theWorld.getPlayerEntityByUUID(entry.getKey());
-            return tick >= entry.getValue() || player == null || PitUtils.inSpawn(player);
-        });
+            if (entry.getValue() <= 0 || player == null || PitUtils.inSpawn(player)) active.remove();
+            else entry.setValue(entry.getValue() - 1);
+        }
         List<EntityPlayer> players = new ArrayList<>(HypixelUtils.players());
         players.add(mc.thePlayer);
         players.forEach(this::track);
-        history.keySet().retainAll(players.stream().map(Entity::getUniqueID).collect(java.util.stream.Collectors.toSet()));
-        counts.keySet().retainAll(history.keySet());
+        Set<UUID> present = players.stream().map(Entity::getUniqueID).collect(Collectors.toSet());
+        history.keySet().retainAll(present);
+        counts.keySet().retainAll(present);
         hits.values().removeIf(time -> tick - time > 10);
         for (PinShot shot : shots) {
-            if (shot.getDeathTick() >= 0) continue;
             EntityArrow arrow = shot.getArrow();
-            shot.getPath().add(arrow.getPositionVector());
+            if (shot.getDeathTick() >= 0) continue;
+            shot.getPath().add(new Vec3(arrow.posX, arrow.posY, arrow.posZ));
             shot.setAge(shot.getAge() + 1);
             if (arrow.isDead || ((AccessorEntityArrow) arrow).isInGround()) shot.setDeathTick(tick);
         }
         for (EntityPlayer victim : players) {
-            if (!hits.containsKey(victim.getUniqueID())) continue;
-            PinShot shot = match(victim);
+            Integer hitTick = hits.get(victim.getUniqueID());
+            if (hitTick == null) continue;
+            PinShot shot = match(victim, hitTick);
             if (shot == null) continue;
-            int hitTick = hits.remove(victim.getUniqueID());
+            hits.remove(victim.getUniqueID());
             shots.remove(shot);
-            Entity source = shot.getArrow().shootingEntity;
-            if (shot.getDuration() <= 0 || venom.remainingTicks(source.getUniqueID()) > 0
-                    || venom.remainingTicks(victim.getUniqueID()) > 0 && !PitUtils.wearsArmageddon((EntityPlayer) source)) continue;
-            expires.put(victim.getUniqueID(), hitTick + shot.getDuration());
-            if (source != mc.thePlayer && listedOnly.get() && !listed(source) && !listed(victim)) continue;
-            if (pinSound.get()) mc.thePlayer.playSound("note.pling", volume.get() / 100f, (float) pitch.get());
-            if (pinMessage.get()) MessageUtils.send(MessageLevel.WARNING, HypixelUtils.tabName(source.getName())
-                    + "§f pinned " + HypixelUtils.tabName(victim.getName()) + "§f for " + shot.getDuration() / 20 + "s");
+            if (shot.getDuration() <= 0) continue;
+            EntityPlayer shooter = (EntityPlayer) shot.getArrow().shootingEntity;
+            if (venom.isImmune(shooter) || (venom.isImmune(victim) && !PitUtils.wearsArmageddon(shooter))) continue;
+            timers.put(victim.getUniqueID(), shot.getDuration() - (tick - hitTick));
+            announce(shot.getArrow().shootingEntity, victim, shot.getDuration());
         }
-        shots.removeIf(shot -> shot.getAge() > 400 || shot.getDeathTick() >= 0 && tick - shot.getDeathTick() > 10);
+        shots.removeIf(shot -> shot.getDeathTick() >= 0 ? tick - shot.getDeathTick() > 10 : shot.getAge() > 400);
+    }
+
+    private void announce(Entity source, EntityPlayer victim, int duration) {
+        if (victim == mc.thePlayer || listedOnly.get() && !listed(source) && !listed(victim)) return;
+        if (pinSound.get()) mc.thePlayer.playSound("note.pling", volume.get() / 100f, (float) pitch.get());
+        if (pinMessage.get()) MessageUtils.send(MessageLevel.WARNING, HypixelUtils.tabName(source.getName())
+                + "§f pinned " + HypixelUtils.tabName(victim.getName()) + "§f for " + duration / 20 + "s");
     }
 }

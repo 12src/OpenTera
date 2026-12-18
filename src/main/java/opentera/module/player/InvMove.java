@@ -8,6 +8,7 @@ import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C0DPacketCloseWindow;
 import net.minecraft.network.play.client.C0EPacketClickWindow;
 import net.minecraft.network.play.client.C16PacketClientStatus;
@@ -35,7 +36,8 @@ public final class InvMove implements Module {
     private BooleanOption deferPickup;
     private boolean released;
     private boolean inInventory;
-    private SlotClickEvent replay;
+    private boolean replayingQueue;
+    private SlotClickEvent pickupCheck;
     private C0EPacketClickWindow pickup;
 
     public InvMove(PacketOrder order, ItemSwap swaps) {
@@ -149,7 +151,11 @@ public final class InvMove implements Module {
         if (!readyToClick()) return;
         while (!queued.isEmpty() && order.canClick()) {
             SlotClickEvent click = queued.removeFirst();
-            if (cancelledOnReplay(click)) continue;
+            SlotClickEvent replay = copyClick(click);
+            replayingQueue = true;
+            ModuleUtils.events().post(replay);
+            replayingQueue = false;
+            if (replay.isCancelled()) continue;
             int slot = click.getSlot() == null ? click.getSlotId() : click.getSlot().slotNumber;
             mc.playerController.windowClick(mc.thePlayer.openContainer.windowId, slot, click.getButton(),
                     click.getMode(), mc.thePlayer);
@@ -158,7 +164,6 @@ public final class InvMove implements Module {
 
     private void tryRelease() {
         if (released || !order.allows(PacketAction.CLOSE_INVENTORY) || swaps.hasPendingClicks()) return;
-        if (mc.thePlayer.inventory.getItemStack() != null) return;
         boolean moving = false;
         for (KeyBinding key : movementKeys()) {
             if (InputUtils.isDown(key.getKeyCode())) {
@@ -166,7 +171,7 @@ public final class InvMove implements Module {
                 break;
             }
         }
-        if (!moving) return;
+        if (!moving || mc.thePlayer.inventory.getItemStack() != null) return;
         for (int slot = 1; slot <= 4; slot++) {
             if (mc.thePlayer.inventoryContainer.getSlot(slot).getHasStack()) return;
         }
@@ -174,22 +179,20 @@ public final class InvMove implements Module {
         released = true;
     }
 
-    private boolean cancelledOnReplay(SlotClickEvent click) {
-        replay = new SlotClickEvent(click.getSlot(), click.getSlotId(), click.getButton(), click.getMode());
-        try {
-            ModuleUtils.events().post(replay);
-            return replay.isCancelled();
-        } finally {
-            replay = null;
-        }
+    private static SlotClickEvent copyClick(SlotClickEvent click) {
+        return new SlotClickEvent(click.getSlot(), click.getSlotId(), click.getButton(), click.getMode());
     }
 
     private void onClick(SlotClickEvent click) {
-        if (click.isCancelled() || click == replay) return;
+        if (click.isCancelled() || click == pickupCheck || replayingQueue) return;
         if (deferPickup.get() && released && queued.isEmpty() && pickup == null && click.getMode() == 0
                 && click.getSlot() != null && click.getSlot().getHasStack() && mc.thePlayer.inventory.getItemStack() == null) {
             click.setCancelled(true);
-            if (cancelledOnReplay(click)) return;
+            pickupCheck = copyClick(click);
+            ModuleUtils.events().post(pickupCheck);
+            boolean cancelled = pickupCheck.isCancelled();
+            pickupCheck = null;
+            if (cancelled) return;
             Container container = mc.thePlayer.openContainer;
             int slot = click.getSlot().slotNumber;
             short transaction = container.getNextTransactionID(mc.thePlayer.inventory);
@@ -210,12 +213,13 @@ public final class InvMove implements Module {
 
     private void onSend(PacketSendEvent event) {
         if (event.isCancelled()) return;
-        if (PacketOrder.isOpenInventory(event.getPacket())) {
+        Packet<?> packet = event.getPacket();
+        if (PacketOrder.isOpenInventory(packet)) {
             if (mc.currentScreen != null || swaps.ownsInventory()) return;
             event.setCancelled(true);
             released = true;
             queued.clear();
-        } else if (event.getPacket() instanceof C0DPacketCloseWindow && released) {
+        } else if (packet instanceof C0DPacketCloseWindow && released) {
             event.setCancelled(true);
             released = false;
             queued.clear();

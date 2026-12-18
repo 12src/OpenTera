@@ -1,10 +1,14 @@
 package opentera.module.visuals;
 
+import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.IntSupplier;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
@@ -37,6 +41,7 @@ import opentera.module.pit.PinTimer;
 import opentera.module.pit.VenomTimer;
 import opentera.pit.PitEnchantmentType;
 import opentera.pit.PitMapType;
+import opentera.pit.PitMysticItem;
 import opentera.ui.CombatWidget;
 import opentera.ui.Theme;
 import opentera.ui.Widget;
@@ -67,22 +72,49 @@ public final class CombatHud implements Module {
     private BooleanOption gambleBombCheck;
     private BooleanOption frenchBombCheck;
     private BooleanOption heighHoBombCheck;
-    private static final String[] GROUPS = {"Focus", "Aura", "Telebow", "Solitude", "Mind Assault", "Pain Focus",
-            "Shark", "Venom", "Pin", "Gamble Bomb", "French Bomb", "Heigh-Ho Bomb"};
+    private enum Group {
+        FOCUS("Focus", 0),
+        AURA("Aura", 0),
+        TELEBOW("Telebow", 0),
+        SOLITUDE("Solitude", 0),
+        MIND_ASSAULT("Mind Assault", 0),
+        PAIN_FOCUS("Pain Focus", 0),
+        SHARK("Shark", 0),
+        VENOM("Venom", 1),
+        PIN("Pin", 2),
+        GAMBLE_BOMB("Gamble Bomb", 3),
+        FRENCH_BOMB("French Bomb", 3),
+        HEIGH_HO_BOMB("Heigh-Ho Bomb", 3);
+
+        final String label;
+        final int column;
+
+        Group(String label, int column) {
+            this.label = label;
+            this.column = column;
+        }
+    }
+
+    private static final Group[] GROUPS = Group.values();
+    private static final CombatLine GAP = new CombatLine("", "", 0, null, 0, null, 0);
+    private static final DecimalFormat NUMBER = new DecimalFormat("0.0");
+    private static final DecimalFormat SIGNED = new DecimalFormat("+0.0;-0.0");
     private static final Pattern COOLDOWN = Pattern.compile("Telebow: (\\d+)s cooldown!");
     private static final int[] TELEBOW = {1800, 900, 400};
     private static final double[] PAIN = {0.005, 0.01, 0.025};
-    private static final double[] SHARK = {0.02, 0.04};
+    private static final double[] SHARK = {0.02, 0.04, 0.07};
     private final List<CombatShot> shots = new ArrayList<>();
-    private int tick;
-    private int usedAura = -300;
-    private int released = -100;
-    private int sneakingShot = -100;
-    private int duration;
+    private volatile PitMapType currentMap;
+    private volatile int tick;
+    private volatile int usedAura = -300;
+    private volatile int released = -5;
+    private volatile int sneakingShot = -100;
+    private volatile int duration = TELEBOW[0];
     private volatile int cooldown;
     private final Widget[] widgets = new Widget[GROUPS.length + 1];
     private final BooleanOption[] separate = new BooleanOption[GROUPS.length];
-    private final List<List<CombatLine>> rows = new ArrayList<>();
+    private List<List<CombatLine>> rows = emptyRows();
+    private List<List<CombatLine>> pendingRows;
     private long refreshed;
     private boolean enabled;
 
@@ -145,65 +177,79 @@ public final class CombatHud implements Module {
         WidgetUtils.register(config, general, widgets[GROUPS.length], Anchor.TOP_CENTER, 0, 52);
         ModuleConfigGroup options = config.getOrCreateGroup("Widgets");
         for (int i = 0; i < GROUPS.length; i++) {
-            String name = GROUPS[i];
+            String name = GROUPS[i].label;
             String id = name.replaceAll("\\W", "");
             Widget widget = new CombatWidget(this, i, id, vanillaFont);
             widgets[i] = widget;
             separate[i] = options.addBoolean("Separate " + name, false,
                     "Whether to draw " + name + " in a widget of its own");
             separate[i].observe(value -> {
-                refreshed = 0;
-                if (enabled && value) WidgetUtils.show(widget);
+                if (!enabled) return;
+                if (value) WidgetUtils.show(widget);
                 else WidgetUtils.hide(widget);
             });
             WidgetUtils.configure(config, widget, general.getBoolean("Hide Background"), general.getBoolean("Rounded Corners"),
                     general.getBoolean("Text Shadow"), general.getDouble("Scale"), "Combat", Anchor.TOP_RIGHT, Anchor.TOP_LEFT,
-                    16, 48 * (i + 1));
+                    16, 48 * i);
         }
         ModuleUtils.init(config, true, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        enabled = true;
-        WidgetUtils.show(widgets[GROUPS.length]);
-        for (int i = 0; i < GROUPS.length; i++) if (separate[i].get()) WidgetUtils.show(widgets[i]);
         ModuleUtils.events().register(this, ArrowVelocityEvent.class, this::arrow);
         ModuleUtils.events().register(this, ChatLineEvent.class, this::chat);
         ModuleUtils.events().register(this, ClientTickStartEvent.class, this::update);
         ModuleUtils.events().register(this, ItemUseStopEvent.class, -1, this::release);
         ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receive);
         ModuleUtils.events().register(this, PacketSendEvent.class, this::send);
+        WidgetUtils.show(widgets[GROUPS.length]);
+        enabled = true;
+        for (int i = 0; i < GROUPS.length; i++) if (separate[i].get()) WidgetUtils.show(widgets[i]);
     }
 
     private void disable() {
         ModuleUtils.events().unregister(this);
         enabled = false;
         for (Widget widget : widgets) WidgetUtils.hide(widget);
-        refreshed = 0;
-        rows.clear();
-        reset();
+        shots.clear();
+        rows = emptyRows();
+    }
+
+    private static List<List<CombatLine>> emptyRows() {
+        List<List<CombatLine>> rows = new ArrayList<>(GROUPS.length + 1);
+        for (int i = 0; i <= GROUPS.length; i++) rows.add(new ArrayList<>());
+        return rows;
     }
 
     public List<CombatLine> rows(int index) {
         long now = Minecraft.getSystemTime();
-        if (rows.isEmpty() || now - refreshed >= 50) {
+        if (now - refreshed >= 50) {
             refreshed = now;
-            rows.clear();
-            for (int i = 0; i <= GROUPS.length; i++) rows.add(new ArrayList<>());
-            if (mc.thePlayer != null) build();
+            pendingRows = emptyRows();
+            if (mc.currentScreen instanceof WidgetEditScreen) buildPreview();
+            else if (mc.thePlayer != null) build();
+            for (List<CombatLine> lines : pendingRows) {
+                int last = lines.size() - 1;
+                if (last >= 0 && lines.get(last) == GAP) lines.remove(last);
+            }
+            rows = pendingRows;
+            pendingRows = null;
         }
         return rows.get(index);
     }
 
-    private void add(int group, CombatLine row) {
-        rows.get(group < GROUPS.length && separate[group].get() ? group : GROUPS.length).add(row);
+    private List<CombatLine> lines(Group group) {
+        int index = group.ordinal();
+        return pendingRows.get(separate[index].get() ? index : GROUPS.length);
     }
 
-    private void reset() {
-        shots.clear();
-        usedAura = tick - 300;
-        released = sneakingShot = tick - 100;
-        duration = cooldown = 0;
+    private void gap(Group group) {
+        List<CombatLine> lines = lines(group);
+        if (!lines.isEmpty() && lines.get(lines.size() - 1) != GAP) lines.add(GAP);
+    }
+
+    private void add(Group group, String label, String value, int color, String unit) {
+        lines(group).add(new CombatLine(label, "", 0, value, color, unit, group.column));
     }
 
     private void send(PacketSendEvent event) {
@@ -214,129 +260,245 @@ public final class CombatHud implements Module {
 
     private void chat(ChatLineEvent event) {
         Matcher match = COOLDOWN.matcher(EnumChatFormatting.getTextWithoutFormattingCodes(event.getText()));
-        if (match.find() && match.group(1).length() <= 5) cooldown = Integer.parseInt(match.group(1)) * 20 + 19;
+        if (match.find()) cooldown = Integer.parseInt(match.group(1)) * 20 + 19;
     }
 
     private void release(ItemUseStopEvent event) {
         if (event.isCancelled() || mc.thePlayer == null) return;
-        int level = PitUtils.enchantmentLevel(mc.thePlayer, PitEnchantmentType.B_TELEBOW);
-        if (level <= 0) return;
+        PitMysticItem item = PitMysticItem.fromItemStack(mc.thePlayer.getHeldItem());
+        if (item == null || !item.hasEnchantment(PitEnchantmentType.B_TELEBOW)) return;
         released = tick;
         if (mc.thePlayer.isSneaking()) {
+            int level = item.getEnchantmentLevel(PitEnchantmentType.B_TELEBOW);
             duration = TELEBOW[Math.min(level, TELEBOW.length) - 1];
             sneakingShot = tick;
         }
     }
 
     private void receive(PacketReceiveEvent event) {
-        if (!(event.getPacket() instanceof S08PacketPlayerPosLook) || mc.thePlayer == null || tick - sneakingShot > 100) return;
+        if (!(event.getPacket() instanceof S08PacketPlayerPosLook) || mc.thePlayer == null) return;
+        PitMapType map = currentMap;
+        if (map == null) return;
         S08PacketPlayerPosLook packet = (S08PacketPlayerPosLook) event.getPacket();
-        PitMapType map = PitUtils.currentMap();
-        if (map != null && packet.getY() < map.getSpawnY() - 1
-                && mc.thePlayer.getDistanceSq(packet.getX(), packet.getY(), packet.getZ()) >= 4) {
-            cooldown = duration + 10 - (tick - sneakingShot);
-        }
+        if (packet.getY() >= map.getSpawnY() - 1
+                || mc.thePlayer.getDistanceSq(packet.getX(), packet.getY(), packet.getZ()) < 4
+                || tick - sneakingShot > 100) return;
+        cooldown = duration + 10 - (tick - sneakingShot);
     }
 
     private void arrow(ArrowVelocityEvent event) {
-        if (tick - released > 5 || event.getArrow().shootingEntity != mc.thePlayer) return;
+        if (mc.thePlayer == null || tick - released > 5 || event.getArrow().shootingEntity != mc.thePlayer) return;
         shots.removeIf(shot -> shot.getArrow() == event.getArrow());
         shots.add(new CombatShot(event.getArrow(), tick));
     }
 
     private void update(ClientTickStartEvent event) {
         tick++;
-        if (cooldown > 0) cooldown--;
+        cooldown = Math.max(0, cooldown - 1);
         if (mc.theWorld == null) {
-            reset();
+            currentMap = null;
+            shots.clear();
             return;
         }
-        shots.removeIf(shot -> {
+        currentMap = PitUtils.currentMap();
+        for (Iterator<CombatShot> it = shots.iterator(); it.hasNext(); ) {
+            CombatShot shot = it.next();
             EntityArrow arrow = shot.getArrow();
-            if (arrow.isDead || tick - shot.getTick() >= 1200) {
-                if (tick - shot.getTick() < 1200 && shot.isNearEntity() && !shot.isGrounded()) cooldown = Math.max(0, cooldown - 60);
-                return true;
+            if (arrow.isDead) {
+                if (tick - shot.getTick() < 1200 && !shot.isGrounded() && shot.isNearEntity()) {
+                    cooldown = Math.max(0, cooldown - 60);
+                }
+                it.remove();
+                continue;
             }
             if (((AccessorEntityArrow) arrow).isInGround()) shot.setGrounded(true);
-            if (!shot.isGrounded() && !shot.isNearEntity()) {
-                for (Entity entity : mc.theWorld.getEntitiesWithinAABBExcludingEntity(arrow,
-                        arrow.getEntityBoundingBox().expand(2, 2, 2))) {
-                    if (entity.canBeCollidedWith() && arrow.getDistanceSq(entity.posX, entity.posY + entity.height / 2.0, entity.posZ) < 4) shot.setNearEntity(true);
-                }
-            }
-            return false;
-        });
+            if (nearEntity(arrow)) shot.setNearEntity(true);
+        }
     }
 
-    private void timer(int group, String label, int ticks, int max, int column) {
+    private boolean nearEntity(EntityArrow arrow) {
+        for (Entity entity : mc.theWorld.loadedEntityList) {
+            if (entity == arrow || !entity.canBeCollidedWith()) continue;
+            double dx = entity.posX - arrow.posX;
+            double dy = (entity.posY - arrow.posY) / 2;
+            double dz = entity.posZ - arrow.posZ;
+            if (dx * dx + dy * dy + dz * dz < 4) return true;
+        }
+        return false;
+    }
+
+    private static String label(PitEnchantmentType enchantment, String name) {
+        return enchantment.getColor() + "§l" + name;
+    }
+
+    private void focus(FocusPriority mode) {
+        add(Group.FOCUS, "§d§lFOCUS", "§c§l" + mode.getLabel(), Theme.TEXT, "");
+        gap(Group.FOCUS);
+    }
+
+    private void immunity(int ticks) {
         if (ticks <= 0) return;
-        add(group, new CombatLine(label, "", 0, String.format(Locale.ROOT, "%.1f", ticks / 20.0),
-                GuiUtils.redToGreen((float) ticks / max), " seconds", column));
+        add(Group.AURA, "§b§lTRUE IMMUNITY", NUMBER.format(ticks / 20.0),
+                GuiUtils.redToGreen(ticks / 300F), " seconds");
     }
 
-    private void modifier(int group, String label, double value) {
-        add(group, new CombatLine(label, "", 0, String.format(Locale.ROOT, "%+.1f", 100 * value),
-                GuiUtils.redToGreen((float) (group == 4 ? (value + 0.6) / 2 : value * 2)), " %", 0));
+    private static int pinDuration() {
+        return PinTimer.DURATION[PinTimer.DURATION.length - 1];
+    }
+
+    private void timer(Group group, String label, int ticks, int max) {
+        timer(group, label, "", 0, ticks, max);
+    }
+
+    private void timer(Group group, String label, String suffix, int suffixColor, int ticks, int max) {
+        float elapsed = (float) (Math.max(0, (double) max - ticks) / max);
+        lines(group).add(new CombatLine(label, suffix, suffixColor, NUMBER.format(ticks / 20.0),
+                GuiUtils.redToGreen(elapsed), " seconds", group.column));
+    }
+
+    private void solitude(long count, int threshold) {
+        add(Group.SOLITUDE, label(PitEnchantmentType.P_SOLITUDE, "SOLITUDE"),
+                (count < threshold ? "§a" : "§c") + count, Theme.TEXT, " players");
+    }
+
+    private void modifier(Group group, PitEnchantmentType type, double value) {
+        boolean signed = group == Group.MIND_ASSAULT;
+        double fraction = signed ? (value + 0.6) / 2 : value * 2;
+        String percent = signed ? SIGNED.format(100 * value) : "+" + NUMBER.format(100 * value);
+        add(group, label(type, group.label.toUpperCase(Locale.ROOT)), percent,
+                GuiUtils.redToGreen((float) fraction), " %");
+    }
+
+    private String suffix(String distance, String direction) {
+        if (!showDistance.get()) return "";
+        return " §7(§r" + distance + (direction.isEmpty() ? "" : " " + direction) + "§7)";
+    }
+
+    private void buildPreview() {
+        focus(FocusPriority.EVENT_ENEMY);
+        immunity(180);
+        timer(Group.TELEBOW, label(PitEnchantmentType.B_TELEBOW, "TELEBOW"), 80, 100);
+        solitude(0, 1);
+        modifier(Group.MIND_ASSAULT, PitEnchantmentType.P_MIND_ASSAULT, 0.45);
+        modifier(Group.PAIN_FOCUS, PitEnchantmentType.S_PAIN_FOCUS, 0.125);
+        modifier(Group.SHARK, PitEnchantmentType.S_SHARK, 0.14);
+        gap(Group.VENOM);
+        timer(Group.VENOM, label(PitEnchantmentType.P_COMBO_VENOM, "VENOM"), 240, 240);
+        timer(Group.VENOM, "Player1", suffix("12m", "§f§l↑"), GuiUtils.redToGreen(12 / 54F), 130, 240);
+        gap(Group.PIN);
+        timer(Group.PIN, label(PitEnchantmentType.B_PIN_DOWN, "PIN DOWN"), 200, pinDuration());
+        timer(Group.PIN, "Player2", suffix("30m", "§f§l↘"), GuiUtils.redToGreen(30 / 54F), 60, pinDuration());
+        bombHeader(Group.GAMBLE_BOMB);
+        bomb(Group.GAMBLE_BOMB, "Player1", "12m", "§f§l↑", 12);
+        bombHeader(Group.FRENCH_BOMB);
+        bomb(Group.FRENCH_BOMB, "Player2", "30m", "§f§l↘", 30);
+        bombHeader(Group.HEIGH_HO_BOMB);
+        bomb(Group.HEIGH_HO_BOMB, "Player3", "47m", "§f§l←", 47);
+    }
+
+    private static boolean wearsLeather(EntityOtherPlayerMP player) {
+        for (int slot = 1; slot <= 4; slot++) {
+            ItemStack armor = player.getEquipmentInSlot(slot);
+            if (armor != null && armor.getItem().getRegistryName().contains("leather")) return true;
+        }
+        return false;
     }
 
     private void build() {
-        boolean editing = mc.currentScreen instanceof WidgetEditScreen;
         EntityPlayerSP player = mc.thePlayer;
-        List<EntityOtherPlayerMP> nearby = new ArrayList<>(HypixelUtils.players());
-        nearby.sort(Comparator.comparingDouble(player::getDistanceSqToEntity));
-        if (showFocus.get() && (editing || focus.mode() != FocusPriority.DISABLED)) {
-            add(0, new CombatLine("§d§lFOCUS", "", 0, "§c§l" + (editing ? "Event / Enemy" : focus.mode().getLabel()),
-                    Theme.TEXT, "", 0));
+        if (showFocus.get() && focus.mode() != FocusPriority.DISABLED) focus(focus.mode());
+        PotionEffect poison = player.getActivePotionEffect(Potion.poison);
+        List<EntityOtherPlayerMP> nearby = HypixelUtils.players();
+        if (auraOfProtectionTimer.get()) immunity(300 - tick + usedAura);
+        if (telebowTimer.get() && cooldown > 0) {
+            timer(Group.TELEBOW, label(PitEnchantmentType.B_TELEBOW, "TELEBOW"), cooldown, duration);
         }
-        if (auraOfProtectionTimer.get()) timer(1, "§b§lTRUE IMMUNITY", editing ? 180 : 300 - tick + usedAura, 300, 0);
-        if (telebowTimer.get()) timer(2, "§5§lTELEBOW", editing ? 80 : cooldown, Math.max(100, duration), 0);
-        int solitude = PitUtils.enchantmentLevel(player, PitEnchantmentType.P_SOLITUDE);
-        if (solitudeCheck.get() && (editing || solitude > 0)) {
-            long count = nearby.stream().filter(p -> p.getDistanceSqToEntity(player) < 49).count();
-            add(3, new CombatLine("§b§lSOLITUDE", "", 0, Long.toString(count),
-                    count < (solitude > 1 ? 2 : 1) ? 0xFF55FF55 : 0xFFFF5555, " players", 0));
+        if (poison == null && solitudeCheck.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_SOLITUDE)) {
+            int solitude = PitUtils.enchantmentLevel(player, PitEnchantmentType.P_SOLITUDE);
+            long count = nearby.stream().filter(p -> player.getDistanceSqToEntity(p) < 49).count();
+            solitude(count, solitude > 1 ? 2 : 1);
         }
-        if (mindAssaultModifier.get() && (editing || PitUtils.hasEnchantment(player, PitEnchantmentType.P_MIND_ASSAULT))) {
-            int count = nearby.stream().filter(p -> player.getDistanceSqToEntity(p) < 121 && PitUtils.wearsMaterial(p, "leather"))
+        if (mindAssaultModifier.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_MIND_ASSAULT)) {
+            int count = nearby.stream().filter(p -> p.getDistanceSqToEntity(player) < 121 && wearsLeather(p))
                     .mapToInt(p -> 1 + PitUtils.enchantmentLevel(p, PitEnchantmentType.P_SYBIL)).sum();
-            modifier(4, "§d§lMIND ASSAULT", editing ? 0.45 : (2.8 + Math.min(16, 1.5 * count) - 7) / 7);
+            double damage = 7 * (1 - 0.6) + Math.min(16, 1.5 * count);
+            modifier(Group.MIND_ASSAULT, PitEnchantmentType.P_MIND_ASSAULT, (damage - 7) / 7);
         }
         int pain = PitUtils.enchantmentLevel(player, PitEnchantmentType.S_PAIN_FOCUS);
-        if (painFocusModifier.get() && (editing || pain > 0)) modifier(5, "§c§lPAIN FOCUS",
-                editing ? 0.125 : PAIN[Math.min(pain, PAIN.length) - 1] * (player.getMaxHealth() - player.getHealth()));
+        if (painFocusModifier.get() && pain > 0) {
+            modifier(Group.PAIN_FOCUS, PitEnchantmentType.S_PAIN_FOCUS,
+                    PAIN[Math.min(pain, PAIN.length) - 1] * (player.getMaxHealth() - player.getHealth()));
+        }
         int shark = PitUtils.enchantmentLevel(player, PitEnchantmentType.S_SHARK);
-        if (sharkModifier.get() && (editing || shark > 0)) {
+        if (sharkModifier.get() && shark > 0) {
             long count = nearby.stream().filter(p -> p.getDistanceSqToEntity(player) < 144 && p.getHealth() < 12).count();
-            modifier(6, "§b§lSHARK", editing ? 0.14 : SHARK[Math.min(shark, SHARK.length) - 1] * count);
+            modifier(Group.SHARK, PitEnchantmentType.S_SHARK, SHARK[Math.min(shark, SHARK.length) - 1] * count);
         }
-        PotionEffect poison = player.getActivePotionEffect(Potion.poison);
-        if (venomTimer.get()) timer(7, "§a§lVENOM", editing ? 240 : poison == null ? 0 : poison.getDuration(), 240, 1);
-        if (pinTimer.get()) timer(8, "§b§lPIN DOWN", editing ? 200 : pins.remainingTicks(player.getUniqueID()), 200, 2);
-        for (EntityOtherPlayerMP other : nearby) {
-            String name = HypixelUtils.tabName(other.getName());
-            String suffix = showDistance.get() ? " §7(§r" + PitUtils.distanceLabel(other) + " " + PitUtils.direction(other) + "§7)" : "";
-            UUID id = other.getUniqueID();
-            if (venomTimer.get() && (venomUsers.get() || !venom.isAttacker(id)
-                    && !PitUtils.hasEnchantment(other, PitEnchantmentType.P_COMBO_VENOM))) {
-                timer(7, name + suffix, venom.remainingTicks(id), 240, 1);
-            }
-            if (pinTimer.get()) timer(8, name + suffix, pins.remainingTicks(id), 200, 2);
-            boolean billionaire = PitUtils.hasEnchantment(other, PitEnchantmentType.S_BILLIONAIRE);
-            if (gambleBombCheck.get() && PitUtils.hasEnchantment(other, PitEnchantmentType.S_GAMBLE)
-                    && PitUtils.hasEnchantment(other, PitEnchantmentType.P_RESPAWN_ABSORPTION)) bomb(9, name, suffix);
-            if (frenchBombCheck.get() && billionaire && PitUtils.hasEnchantment(other, PitEnchantmentType.P_DO_IT_LIKE_THE_FRENCH)) {
-                bomb(10, name, suffix);
-            }
-            if (heighHoBombCheck.get() && billionaire && PitUtils.hasEnchantment(other, PitEnchantmentType.P_HEIGH_HO)) {
-                bomb(11, name, suffix);
-            }
+        if (venomTimer.get()) {
+            timers(Group.VENOM, label(PitEnchantmentType.P_COMBO_VENOM, "VENOM"),
+                    poison == null ? null : poison.getDuration(), () -> 240, nearby);
         }
-        if (editing) {
-            for (int i = 9; i < GROUPS.length; i++) bomb(i, "Player" + (i - 6), " §7(12m)");
+        if (pinTimer.get()) {
+            int ticks = pins.remainingTicks(player.getUniqueID());
+            timers(Group.PIN, label(PitEnchantmentType.B_PIN_DOWN, "PIN DOWN"),
+                    ticks > 0 ? ticks : null, CombatHud::pinDuration, nearby);
+        }
+        if (gambleBombCheck.get()) bombs(Group.GAMBLE_BOMB, nearby, p -> PitUtils.hasEnchantment(p, PitEnchantmentType.S_GAMBLE)
+                && PitUtils.hasEnchantment(p, PitEnchantmentType.P_RESPAWN_ABSORPTION));
+        if (frenchBombCheck.get()) bombs(Group.FRENCH_BOMB, nearby, p -> PitUtils.hasEnchantment(p, PitEnchantmentType.S_BILLIONAIRE)
+                && PitUtils.hasEnchantment(p, PitEnchantmentType.P_DO_IT_LIKE_THE_FRENCH));
+        if (heighHoBombCheck.get()) bombs(Group.HEIGH_HO_BOMB, nearby, p -> PitUtils.hasEnchantment(p, PitEnchantmentType.S_BILLIONAIRE)
+                && PitUtils.hasEnchantment(p, PitEnchantmentType.P_HEIGH_HO));
+    }
+
+    private void timers(Group group, String label, Integer ownTicks, IntSupplier max, List<EntityOtherPlayerMP> players) {
+        List<EntityOtherPlayerMP> active = new ArrayList<>();
+        for (EntityOtherPlayerMP player : players) {
+            UUID id = player.getUniqueID();
+            int ticks = group == Group.VENOM ? venom.remainingTicks(id) : pins.remainingTicks(id);
+            if (ticks <= 0) continue;
+            if (group == Group.VENOM && !venomUsers.get() && (venom.isAttacker(id)
+                    || PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM))) continue;
+            active.add(player);
+        }
+        if (ownTicks == null && active.isEmpty()) return;
+        active.sort(Comparator.comparingDouble(p -> p.getDistanceSqToEntity(mc.getRenderViewEntity())));
+        gap(group);
+        if (ownTicks != null) timer(group, label, ownTicks, max.getAsInt());
+        else add(group, label, null, 0, null);
+        for (EntityOtherPlayerMP player : active) {
+            UUID id = player.getUniqueID();
+            timer(group, HypixelUtils.tabName(player.getName()), suffix(PitUtils.distanceLabel(player), PitUtils.direction(player)),
+                    distanceColor(player), group == Group.VENOM ? venom.remainingTicks(id) : pins.remainingTicks(id),
+                    max.getAsInt());
         }
     }
 
-    private void bomb(int group, String name, String suffix) {
-        add(group, new CombatLine("§e§l" + GROUPS[group].toUpperCase(Locale.ROOT), "", 0, name, Theme.TEXT, suffix, 3));
+    private int distanceColor(Entity player) {
+        return GuiUtils.redToGreen((float) (player.getDistanceToEntity(mc.getRenderViewEntity()) / 54.0));
+    }
+
+    private void bombs(Group group, List<EntityOtherPlayerMP> players, Predicate<EntityOtherPlayerMP> matches) {
+        boolean header = false;
+        for (EntityOtherPlayerMP player : players) {
+            if (!matches.test(player)) continue;
+            if (!header) {
+                bombHeader(group);
+                header = true;
+            }
+            String name = HypixelUtils.tabName(player.getName());
+            if (showDistance.get()) add(group, name, PitUtils.distanceLabel(player), distanceColor(player), PitUtils.direction(player));
+            else add(group, name, null, 0, null);
+        }
+    }
+
+    private void bombHeader(Group group) {
+        gap(group);
+        lines(group).add(new CombatLine("§e§l" + group.label.toUpperCase(Locale.ROOT), "", 0, null, 0, null, 0));
+    }
+
+    private void bomb(Group group, String name, String distance, String direction, float blocks) {
+        if (showDistance.get()) add(group, name, distance, GuiUtils.redToGreen(blocks / 54), direction);
+        else add(group, name, null, 0, null);
     }
 }

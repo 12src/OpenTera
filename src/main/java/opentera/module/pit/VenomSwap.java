@@ -36,6 +36,7 @@ public final class VenomSwap implements Module {
     private static final Predicate<ItemStack> BEDROCK = stack ->
             stack != null && stack.getItem() == Item.getItemFromBlock(Blocks.bedrock);
     private final Map<Integer, Predicate<ItemStack>> previous = new HashMap<>();
+    private boolean active;
     private int firstSlot;
     private Predicate<ItemStack> firstTarget;
 
@@ -100,7 +101,8 @@ public final class VenomSwap implements Module {
     }
 
     private void restore() {
-        if (previous.isEmpty()) return;
+        if (!active) return;
+        active = false;
         if (ItemSwap.inPlace(firstSlot, firstTarget)) previous.forEach(swaps::restore);
         previous.clear();
     }
@@ -108,15 +110,17 @@ public final class VenomSwap implements Module {
     private void tick() {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer == null || mc.theWorld == null) {
+            active = false;
             previous.clear();
-        } else if (!mc.thePlayer.isPotionActive(Potion.poison) || (bypassWithVenom.get()
+        } else if (mc.thePlayer.getActivePotionEffect(Potion.poison) == null || (bypassWithVenom.get()
                 && PitUtils.hasEnchantment(mc.thePlayer, PitEnchantmentType.P_COMBO_VENOM))) {
             restore();
-        } else if (previous.isEmpty()) {
+        } else if (!active) {
             equip(-2, LEGGINGS);
             equip(-1, BOOTS);
             if (moveWeapon.get()) equip(weaponSlot.get() - 1, ItemSwap.weapon(preference.get() == 1));
             if (moveBedrock.get()) equip(bedrockSlot.get() - 1, BEDROCK);
+            active = !previous.isEmpty();
         }
     }
 }

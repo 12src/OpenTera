@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.world.chunk.Chunk;
 
 public class ChunkUnloadEvent {
@@ -23,8 +22,10 @@ public class ChunkUnloadEvent {
         if (this == other) return true;
         if (!(other instanceof ChunkUnloadEvent)) return false;
         ChunkUnloadEvent that = (ChunkUnloadEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getChunk(), that.getChunk());
+        if (!that.canEqual(this)) return false;
+        Chunk chunk = getChunk();
+        Chunk otherChunk = that.getChunk();
+        return chunk == null ? otherChunk == null : chunk.equals(otherChunk);
     }
 
     @Override

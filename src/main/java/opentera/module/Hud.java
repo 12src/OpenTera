@@ -11,6 +11,8 @@ import opentera.ui.WidgetUtils;
 import opentera.util.ModuleUtils;
 
 public class Hud implements Module {
+    private static final Minecraft CLIENT = Minecraft.getMinecraft();
+
     @Override
     public String getName() {
         return "HUD";
@@ -32,7 +34,7 @@ public class Hud implements Module {
         WidgetUtils.globalScale = widgets.addDouble("Scale", 1, 0, 2, 2, "x",
                 "How big every widget is drawn, on top of the scale it carries itself");
         widgets.addButton("Edit Positions", "Drag each widget to place it; where you drop it decides which corner it sticks to")
-                .observe(() -> Minecraft.getMinecraft().displayGuiScreen(new WidgetEditScreen()));
+                .observe(() -> CLIENT.displayGuiScreen(new WidgetEditScreen()));
         widgets.addButton("Reset Positions", "Puts every widget back where it started").observe(WidgetUtils::resetPositions);
         ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
     }
@@ -46,9 +48,8 @@ public class Hud implements Module {
     }
 
     public void onRender(RenderHudEvent event) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.currentScreen instanceof WidgetEditScreen || mc.gameSettings.showDebugInfo
-                || mc.gameSettings.keyBindPlayerList.isKeyDown()) return;
+        if (CLIENT.currentScreen instanceof WidgetEditScreen || CLIENT.gameSettings.showDebugInfo
+                || CLIENT.gameSettings.keyBindPlayerList.isKeyDown()) return;
         ClickGuiState.updateResolution();
         GlStateManager.pushMatrix();
         GlStateManager.scale(ClickGuiState.scale, ClickGuiState.scale, 1);

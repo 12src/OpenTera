@@ -50,7 +50,7 @@ public class SafeWalk implements Module {
         ModuleUtils.events().unregister(this);
     }
 
-    public boolean wouldLeaveGround(MovementInput input) {
+    public boolean hasGroundAhead(MovementInput input) {
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayerSP player = mc.thePlayer;
         double forward = input.moveForward;
@@ -67,13 +67,12 @@ public class SafeWalk implements Module {
         AxisAlignedBB next = player.getEntityBoundingBox().offset(dx, 0, dz);
         AxisAlignedBB floor = new AxisAlignedBB(next.minX, next.minY - 0.05, next.minZ,
                 next.maxX, next.minY, next.maxZ);
-        return mc.theWorld.getCollidingBoundingBoxes(player, floor).isEmpty();
+        return !mc.theWorld.getCollidingBoundingBoxes(player, floor).isEmpty();
     }
 
     public void onInput(MovementInputUpdateEvent event) {
         EntityPlayerSP player = Minecraft.getMinecraft().thePlayer;
-        MovementInput input = event.getMovementInput();
-        if (!player.onGround || input.moveForward > 0 || player.rotationPitch < minPitch.get()) return;
-        if (wouldLeaveGround(input)) input.sneak = true;
+        if (!player.onGround || event.getMovementInput().moveForward > 0 || player.rotationPitch < minPitch.get()) return;
+        if (!hasGroundAhead(event.getMovementInput())) event.getMovementInput().sneak = true;
     }
 }

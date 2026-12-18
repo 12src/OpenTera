@@ -42,11 +42,11 @@ public class RenderItemOverlayEvent {
         if (this == other) return true;
         if (!(other instanceof RenderItemOverlayEvent)) return false;
         RenderItemOverlayEvent that = (RenderItemOverlayEvent) other;
-        return that.canEqual(this)
-                && getX() == that.getX()
-                && getY() == that.getY()
-                && Objects.equals(getFont(), that.getFont())
-                && Objects.equals(getItem(), that.getItem());
+        if (!that.canEqual(this) || getX() != that.getX() || getY() != that.getY()) return false;
+        FontRenderer font = getFont();
+        FontRenderer otherFont = that.getFont();
+        if (font == null ? otherFont != null : !font.equals(otherFont)) return false;
+        return Objects.equals(getItem(), that.getItem());
     }
 
     @Override

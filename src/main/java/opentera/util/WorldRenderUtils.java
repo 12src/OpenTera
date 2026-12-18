@@ -1,7 +1,6 @@
 package opentera.util;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
@@ -15,6 +14,11 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL32;
 
 public class WorldRenderUtils {
+    private static final Minecraft CLIENT = Minecraft.getMinecraft();
+    private static final double[][] CORNERS = {
+            {0, 0, 0}, {1, 0, 0}, {1, 0, 1}, {0, 0, 1},
+            {0, 1, 0}, {1, 1, 0}, {1, 1, 1}, {0, 1, 1}
+    };
     private static final int[][] FACES = {
             {0, 1, 2, 3}, {4, 7, 6, 5}, {0, 4, 5, 1}, {1, 5, 6, 2}, {2, 6, 7, 3}, {3, 7, 4, 0}
     };
@@ -64,7 +68,7 @@ public class WorldRenderUtils {
     }
 
     public static void vertex(WorldRenderer buffer, double x, double y, double z, int color) {
-        RenderManager view = Minecraft.getMinecraft().getRenderManager();
+        RenderManager view = CLIENT.getRenderManager();
         coloredVertex(buffer, x - view.viewerPosX, y - view.viewerPosY, z - view.viewerPosZ, color);
     }
 
@@ -98,9 +102,11 @@ public class WorldRenderUtils {
         buffer.begin(lines ? GL11.GL_LINES : GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
         for (int[] indices : lines ? EDGES : FACES) {
             for (int index : indices) {
-                double x = index % 4 == 1 || index % 4 == 2 ? box.maxX : box.minX;
-                double z = (index & 2) == 0 ? box.minZ : box.maxZ;
-                vertex(buffer, x, index < 4 ? box.minY : box.maxY, z, index < 4 ? bottom : top);
+                double[] corner = CORNERS[index];
+                double x = box.minX + (box.maxX - box.minX) * corner[0];
+                double y = box.minY + (box.maxY - box.minY) * corner[1];
+                double z = box.minZ + (box.maxZ - box.minZ) * corner[2];
+                vertex(buffer, x, y, z, corner[1] == 0 ? bottom : top);
             }
         }
         tessellator.draw();
@@ -111,15 +117,13 @@ public class WorldRenderUtils {
 
     public static void label(String text, double x, double y, double z, float scale, float offset,
                              boolean depthTest, int border) {
-        Minecraft mc = Minecraft.getMinecraft();
-        RenderManager view = mc.getRenderManager();
-        FontRenderer font = mc.fontRendererObj;
-        int half = font.getStringWidth(text) / 2;
+        RenderManager view = CLIENT.getRenderManager();
+        int half = CLIENT.fontRendererObj.getStringWidth(text) / 2;
         GlStateManager.pushMatrix();
         GlStateManager.translate(x - view.viewerPosX, y - view.viewerPosY, z - view.viewerPosZ);
         GL11.glNormal3f(0, 1, 0);
         GlStateManager.rotate(-view.playerViewY, 0, 1, 0);
-        GlStateManager.rotate(mc.gameSettings.thirdPersonView == 2 ? -view.playerViewX : view.playerViewX, 1, 0, 0);
+        GlStateManager.rotate(CLIENT.gameSettings.thirdPersonView == 2 ? -view.playerViewX : view.playerViewX, 1, 0, 0);
         GlStateManager.translate(0, offset, 0);
         GlStateManager.scale(-scale, -scale, scale);
         GlStateManager.disableLighting();
@@ -140,12 +144,12 @@ public class WorldRenderUtils {
         }
         tessellator.draw();
         GlStateManager.enableTexture2D();
-        font.drawString(text, -half, 0, 0x20FFFFFF);
+        CLIENT.fontRendererObj.drawString(text, -half, 0, 0x20FFFFFF);
         if (depthTest) {
             GlStateManager.enableDepth();
             GlStateManager.depthMask(true);
         }
-        font.drawString(text, -half, 0, -1);
+        CLIENT.fontRendererObj.drawString(text, -half, 0, -1);
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
         GlStateManager.enableLighting();

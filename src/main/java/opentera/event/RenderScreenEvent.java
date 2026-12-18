@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.client.gui.GuiScreen;
 
 public class RenderScreenEvent {
@@ -32,9 +31,10 @@ public class RenderScreenEvent {
         if (this == other) return true;
         if (!(other instanceof RenderScreenEvent)) return false;
         RenderScreenEvent that = (RenderScreenEvent) other;
-        return that.canEqual(this)
-                && isCancelled() == that.isCancelled()
-                && Objects.equals(getScreen(), that.getScreen());
+        if (!that.canEqual(this) || isCancelled() != that.isCancelled()) return false;
+        GuiScreen screen = getScreen();
+        GuiScreen otherScreen = that.getScreen();
+        return screen == null ? otherScreen == null : screen.equals(otherScreen);
     }
 
     @Override

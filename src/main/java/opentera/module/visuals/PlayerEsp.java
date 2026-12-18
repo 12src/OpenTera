@@ -21,6 +21,7 @@ import opentera.util.PitUtils;
 import opentera.util.WorldRenderUtils;
 
 public final class PlayerEsp implements Module {
+    private static final Minecraft CLIENT = Minecraft.getMinecraft();
     private final ProfileList enemy;
     private final ProfileList watch;
     private final ProfileList truce;
@@ -114,13 +115,11 @@ public final class PlayerEsp implements Module {
 
     private PlayerEspColors colors(EntityOtherPlayerMP player) {
         UUID id = player.getUniqueID();
-        if (showTruces.get() && truce.contains(id)) return new PlayerEspColors(truceBox.get(), truceOutline.get());
-        boolean listedEnemy = enemy.contains(id);
-        boolean watched = watch.contains(id);
-        boolean venom = showVenom.get() && (!venomEnemiesOnly.get() || listedEnemy || watched)
+        boolean venom = showVenom.get() && (!venomEnemiesOnly.get() || enemy.contains(id) || watch.contains(id))
                 && PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM);
+        if (showTruces.get() && truce.contains(id)) return new PlayerEspColors(truceBox.get(), truceOutline.get());
         if (venom && prioritizeVenom.get()) return new PlayerEspColors(venomBox.get(), venomOutline.get());
-        if ((showEnemies.get() && listedEnemy) || (showWatched.get() && watched)) {
+        if ((showEnemies.get() && enemy.contains(id)) || (showWatched.get() && watch.contains(id))) {
             return new PlayerEspColors(enemyBox.get(), enemyOutline.get());
         }
         if (showHunters.get() && PitUtils.wearsGoldPants(player) && HypixelUtils.isInPit()) {
@@ -134,16 +133,15 @@ public final class PlayerEsp implements Module {
     }
 
     private void render(RenderWorldEvent event) {
-        Minecraft mc = Minecraft.getMinecraft();
         for (EntityOtherPlayerMP player : HypixelUtils.players()) {
             PlayerEspColors colors = colors(player);
             if (colors == null) continue;
-            double opacity = Math.min(1, player.getDistanceSqToEntity(mc.getRenderViewEntity()) / 324);
-            int box = colors.getBox();
-            int outline = colors.getOutline();
+            double opacity = GuiUtils.clamp(player.getDistanceSqToEntity(CLIENT.getRenderViewEntity()) / 324, 0, 1);
+            int box = fadeBox.get() ? fade(colors.getBox(), opacity) : colors.getBox();
+            int outline = fadeOutline.get() ? fade(colors.getOutline(), opacity) : colors.getOutline();
             AxisAlignedBB bounds = WorldRenderUtils.bounds(player, event.getPartialTicks());
-            WorldRenderUtils.fill(bounds, fadeBox.get() ? fade(box, opacity) : box);
-            WorldRenderUtils.outline(bounds, width.get(), fadeOutline.get() ? fade(outline, opacity) : outline);
+            WorldRenderUtils.fill(bounds, box);
+            WorldRenderUtils.outline(bounds, width.get(), outline);
         }
     }
 }

@@ -24,9 +24,9 @@ final class AutoUseRule {
         pull = group.addBoolean("Pull " + name, true, "Whether to swap " + name
                 + " up from your inventory to use it, putting back whatever it displaced");
         health = group.addInt(name + " Health", hp, 0, 60, " HP", "Health below which " + name + " is used");
-        maxStock = stock < 0 ? null : group.addInt(name + " Max Stock", stock, 0, 64, "",
+        maxStock = stock == -1 ? null : group.addInt(name + " Max Stock", stock, 0, 64, "",
                 "How many " + name + " you may hold before one is used no matter your health");
-        cooldown = ticks < 0 ? null : group.addInt(name + " Cooldown", ticks, 1, 400, " t",
+        cooldown = ticks == -1 ? null : group.addInt(name + " Cooldown", ticks, 1, 400, " t",
                 "How long to wait before using " + name + " again");
     }
 
@@ -40,8 +40,7 @@ final class AutoUseRule {
         if (!enabled.get() || tick - lastUse <= (cooldown == null ? 20 : cooldown.get())) return -1;
         int first = -1;
         int count = 0;
-        int limit = pull.get() ? 36 : 9;
-        for (int i = 0; i < limit; i++) {
+        for (int i = 0; i < (pull.get() ? 36 : 9); i++) {
             ItemStack stack = player.inventory.mainInventory[i];
             if (!matches(stack)) continue;
             if (first < 0) first = i;
@@ -49,6 +48,7 @@ final class AutoUseRule {
         }
         if (first < 0) return -1;
         float hp = player.getHealth() + (includeAbsorption ? player.getAbsorptionAmount() : 0);
-        return maxStock != null && count > maxStock.get() || smartUse.test(count) || hp < health.get() ? first : -1;
+        if (maxStock != null && count > maxStock.get() || smartUse.test(count)) return first;
+        return hp >= health.get() ? -1 : first;
     }
 }

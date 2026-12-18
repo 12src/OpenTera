@@ -131,16 +131,15 @@ public class Palette extends GuiWindow {
     }
 
     private List<String> description() {
-        if (!hasDescription()) return Collections.emptyList();
         return TeraFont.sans(11.5f).wrap(selected.getDescription(), width - 2 * OPTIONS_INSET);
     }
 
-    private float descriptionHeight(List<String> lines) {
-        return hasDescription() ? lines.size() * LINE_HEIGHT + Theme.PALETTE_PADDING : 0;
+    private float descriptionHeight() {
+        return hasDescription() ? description().size() * LINE_HEIGHT + Theme.PALETTE_PADDING : 0;
     }
 
-    private float optionsHeight(List<String> lines) {
-        float total = descriptionHeight(lines);
+    private float optionsHeight() {
+        float total = descriptionHeight();
         for (int i = 0; i < groups.size(); i++) {
             PaletteGroup<OptionRow> group = groups.get(i);
             total += Theme.GROUP_HEADER_HEIGHT;
@@ -152,13 +151,13 @@ public class Palette extends GuiWindow {
         return total + 2 * OPTIONS_PADDING;
     }
 
-    private float viewHeight(float content) {
-        return Math.min(searching ? Theme.MAX_SEARCH_HEIGHT : Theme.MAX_OPTIONS_HEIGHT, content);
+    private float viewHeight() {
+        return searching ? Math.min(Theme.MAX_SEARCH_HEIGHT, resultsHeight(matches().size()))
+                : Math.min(Theme.MAX_OPTIONS_HEIGHT, optionsHeight());
     }
 
     float updateHeight() {
-        float content = searching ? resultsHeight(matches().size()) : optionsHeight(description());
-        height = headerHeight() + viewHeight(content) + footerHeight();
+        height = headerHeight() + viewHeight() + footerHeight();
         return height;
     }
 
@@ -171,11 +170,8 @@ public class Palette extends GuiWindow {
 
     @Override
     protected void drawContents(double mouseX, double mouseY) {
-        List<Module> results = searching ? matches() : Collections.emptyList();
-        List<String> lines = searching ? Collections.emptyList() : description();
-        float content = searching ? resultsHeight(results.size()) : optionsHeight(lines);
-        float view = viewHeight(content);
-        height = headerHeight() + view + footerHeight();
+        float view = viewHeight();
+        updateHeight();
         GuiUtils.shadow(x, y, width, height, 14, dragging ? 116 : 100, dragging ? 54 : 44,
                 GuiUtils.withAlpha(Theme.SHADOW, dragging ? 199 : 184));
         GuiUtils.roundedRect(x, y, width, height, 14, Theme.DARK_PANEL);
@@ -183,16 +179,15 @@ public class Palette extends GuiWindow {
         else drawModuleHeader();
 
         float top = y + headerHeight();
+        List<Module> results = searching ? matches() : Collections.emptyList();
+        float content = searching ? resultsHeight(results.size()) : optionsHeight();
         updateScroll(content, view);
         scissor(x, top, width, view);
-        try {
-            if (searching) drawResults(results, top, view, mouseX, mouseY);
-            else drawOptions(lines, top, view, mouseX, mouseY);
-        } finally {
-            GuiUtils.endScissor();
-        }
-        GuiUtils.scrollbar(x + width, top, view, content, scroll, Theme.SCROLLBAR);
-        drawFooter(mouseX, mouseY, results.size());
+        if (searching) drawResults(results, top, view, mouseX, mouseY);
+        else drawOptions(top, view, mouseX, mouseY);
+        GuiUtils.endScissor();
+        GuiUtils.scrollbar(x + width, top, view, searching ? content : optionsHeight(), scroll, Theme.SCROLLBAR);
+        drawFooter(mouseX, mouseY);
         GuiUtils.stroke(x, y, width, height, 14, 1, dragging ? Theme.accent(128) : Theme.WHITE_1F);
     }
 
@@ -266,7 +261,7 @@ public class Palette extends GuiWindow {
         GuiUtils.roundedRect(left + 10, center - 3, 6, 6, 3, color);
         float right = left + rowWidth - 10;
         if (option != null) {
-            drawSwitch(right - 32, center, option);
+            drawSwitch(right - 32, center, option, enabled);
             right -= 42;
         }
         TeraFont key = TeraFont.mono(10);
@@ -286,8 +281,8 @@ public class Palette extends GuiWindow {
                 enabled ? Theme.TEXT : Theme.MUTED_TEXT);
     }
 
-    private void drawSwitch(float left, float center, BooleanOption option) {
-        GuiUtils.toggle(left, center - 9, 32, 18, 14, 2, ClickGuiState.animate(option, option.get()),
+    private void drawSwitch(float left, float center, BooleanOption option, boolean enabled) {
+        GuiUtils.toggle(left, center - 9, 32, 18, 14, 2, ClickGuiState.animate(option, enabled),
                 Theme.SWITCH_OFF, Theme.accent(), Theme.WHITE);
     }
 
@@ -304,11 +299,12 @@ public class Palette extends GuiWindow {
         BooleanOption option = ModuleUtils.enabled(selected);
         float right = x + width - Theme.PALETTE_PADDING;
         if (option != null) {
-            drawSwitch(switchX(), center, option);
+            boolean enabled = option.get();
+            drawSwitch(switchX(), center, option, enabled);
             right = switchX() - 9;
             TeraFont status = TeraFont.mono(10);
-            String label = option.get() ? "ENABLED" : "DISABLED";
-            status.drawRight(label, right, center, option.get() ? Theme.accent() : Theme.COUNT);
+            String label = enabled ? "ENABLED" : "DISABLED";
+            status.drawRight(label, right, center, enabled ? Theme.accent() : Theme.COUNT);
             right -= status.width(label);
         }
         float left = x + Theme.PALETTE_PADDING + 7 + 10;
@@ -329,11 +325,11 @@ public class Palette extends GuiWindow {
         return count;
     }
 
-    private void drawOptions(List<String> lines, float top, float view, double mouseX, double mouseY) {
+    private void drawOptions(float top, float view, double mouseX, double mouseY) {
         float row = top + OPTIONS_PADDING - scroll;
         if (hasDescription()) {
             TeraFont font = TeraFont.sans(11.5f);
-            for (String line : lines) {
+            for (String line : description()) {
                 font.drawMiddle(line, x + OPTIONS_INSET, row + LINE_HEIGHT / 2, 0x6bffffff);
                 row += LINE_HEIGHT;
             }
@@ -416,14 +412,14 @@ public class Palette extends GuiWindow {
         return GuiUtils.contains(mouseX, mouseY, closeX(), center - 9, closeWidth(), 18);
     }
 
-    private void drawFooter(double mouseX, double mouseY, int count) {
+    private void drawFooter(double mouseX, double mouseY) {
         float top = y + height - footerHeight();
         GuiUtils.rect(x, top, width, 1, Theme.PANEL_BORDER);
         float center = top + footerHeight() / 2;
         TeraFont font = TeraFont.mono(10);
         if (searching) {
             font.drawMiddle("click a module for its options · drag to move", x + Theme.PALETTE_PADDING, center, Theme.COUNT);
-            font.drawRight(count + " matches", x + width - Theme.PALETTE_PADDING, center, Theme.accent());
+            font.drawRight(matches().size() + " matches", x + width - Theme.PALETTE_PADDING, center, Theme.accent());
             return;
         }
         if (overBack(mouseX, mouseY, center)) {
@@ -445,34 +441,34 @@ public class Palette extends GuiWindow {
     }
 
     private boolean overSwitch(double mouseX, double mouseY) {
-        return selected != null && ModuleUtils.enabled(selected) != null
-                && GuiUtils.contains(mouseX, mouseY, switchX(), y + OPTIONS_HEADER / 2 - 9, 32, 18);
+        return GuiUtils.contains(mouseX, mouseY, switchX(), y + OPTIONS_HEADER / 2 - 9, 32, 18);
     }
 
     @Override
     protected boolean isControl(double mouseX, double mouseY) {
         if (searching) return overEscape(mouseX, mouseY) || search.contains(mouseX, mouseY);
         float center = y + height - footerHeight() / 2;
-        return overSwitch(mouseX, mouseY) || overBack(mouseX, mouseY, center) || overClose(mouseX, mouseY, center);
+        if (selected != null && ModuleUtils.enabled(selected) != null && overSwitch(mouseX, mouseY)) return true;
+        return overBack(mouseX, mouseY, center) || overClose(mouseX, mouseY, center);
     }
 
     @Override
     protected void handleClick(double mouseX, double mouseY, int button) {
         float top = y + headerHeight();
+        float view = viewHeight();
         if (GuiUtils.contains(mouseX, mouseY, x, y, width, headerHeight())) {
             if (searching) {
                 if (overEscape(mouseX, mouseY)) close();
                 else search.click(mouseX, mouseY, button);
-            } else if (button == 0 && overSwitch(mouseX, mouseY)) {
-                BooleanOption option = ModuleUtils.enabled(selected);
-                option.set(!option.get());
+            } else {
+                BooleanOption option = selected == null ? null : ModuleUtils.enabled(selected);
+                if (button == 0 && option != null && overSwitch(mouseX, mouseY)) option.set(!option.get());
             }
             return;
         }
         if (searching) {
-            List<Module> results = matches();
-            if (GuiUtils.contains(mouseX, mouseY, x, top, width, viewHeight(resultsHeight(results.size())))) {
-                clickResult(results, top, mouseX, mouseY, button);
+            if (GuiUtils.contains(mouseX, mouseY, x, top, width, view)) {
+                clickResult(matches(), top, mouseX, mouseY, button);
             }
             return;
         }
@@ -483,7 +479,7 @@ public class Palette extends GuiWindow {
             else if (button == 0 && overClose(mouseX, mouseY, center)) close();
             return;
         }
-        clickOptions(top, mouseX, mouseY, button);
+        clickOptions(top, view, mouseX, mouseY, button);
     }
 
     private void clickResult(List<Module> results, float top, double mouseX, double mouseY, int button) {
@@ -505,21 +501,21 @@ public class Palette extends GuiWindow {
         }
     }
 
-    private void clickOptions(float top, double mouseX, double mouseY, int button) {
-        List<String> lines = description();
-        if (!GuiUtils.contains(mouseX, mouseY, x, top, width, viewHeight(optionsHeight(lines)))) {
+    private void clickOptions(float top, float view, double mouseX, double mouseY, int button) {
+        if (!GuiUtils.contains(mouseX, mouseY, x, top, width, view)) {
             blurRows();
             return;
         }
         float row = top + OPTIONS_PADDING - scroll;
-        row += descriptionHeight(lines);
+        row += descriptionHeight();
         for (PaletteGroup<OptionRow> group : groups) {
+            boolean collapsed = ClickGuiState.isCollapsed(selected, group.name());
             if (button == 0 && overGroup(mouseX, mouseY, row)) {
                 ClickGuiState.toggleGroup(selected, group.name());
                 return;
             }
             row += Theme.GROUP_HEADER_HEIGHT;
-            if (!ClickGuiState.isCollapsed(selected, group.name())) {
+            if (!collapsed) {
                 for (OptionRow option : group.rows()) {
                     row += Theme.OPTION_GAP;
                     option.mouseClicked(x + OPTIONS_INSET, row, width - 2 * OPTIONS_INSET, mouseX, mouseY, button);

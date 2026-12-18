@@ -62,14 +62,16 @@ public class RenderLabelEvent {
         if (this == other) return true;
         if (!(other instanceof RenderLabelEvent)) return false;
         RenderLabelEvent that = (RenderLabelEvent) other;
-        return that.canEqual(this)
-                && Double.compare(getX(), that.getX()) == 0
-                && Double.compare(getY(), that.getY()) == 0
-                && Double.compare(getZ(), that.getZ()) == 0
-                && getMaxDistance() == that.getMaxDistance()
-                && isCancelled() == that.isCancelled()
-                && Objects.equals(getEntity(), that.getEntity())
-                && Objects.equals(getText(), that.getText());
+        if (!that.canEqual(this)
+                || Double.compare(getX(), that.getX()) != 0
+                || Double.compare(getY(), that.getY()) != 0
+                || Double.compare(getZ(), that.getZ()) != 0
+                || getMaxDistance() != that.getMaxDistance()
+                || isCancelled() != that.isCancelled()) return false;
+        Entity entity = getEntity();
+        Entity otherEntity = that.getEntity();
+        if (entity == null ? otherEntity != null : !entity.equals(otherEntity)) return false;
+        return Objects.equals(getText(), that.getText());
     }
 
     @Override

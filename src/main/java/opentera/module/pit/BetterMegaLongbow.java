@@ -78,7 +78,9 @@ public class BetterMegaLongbow implements Module {
         if (!postponeHotbarKeys.get() || !mc.thePlayer.isUsingItem() || !holdingMegaLongbow()) return;
         for (int i = 0; i < 9; i++) {
             KeyBinding key = mc.gameSettings.keyBindsHotbar[i];
-            while (key.isPressed()) pendingSlot = i;
+            boolean pressed = false;
+            while (key.isPressed()) pressed = true;
+            if (pressed) pendingSlot = i;
         }
     }
 

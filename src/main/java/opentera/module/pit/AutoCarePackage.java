@@ -1,9 +1,11 @@
 package opentera.module.pit;
 
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.client.gui.inventory.GuiChest;
@@ -11,6 +13,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.init.Blocks;
+import net.minecraft.inventory.Container;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
@@ -37,7 +40,6 @@ import opentera.event.RenderGlintEvent;
 import opentera.event.RenderPlayerEndEvent;
 import opentera.event.RenderPlayerStartEvent;
 import opentera.event.RenderWorldEvent;
-import opentera.event.WorldUnloadEvent;
 import opentera.mixin.AccessorKeyBinding;
 import opentera.module.Category;
 import opentera.module.Module;
@@ -68,7 +70,7 @@ public final class AutoCarePackage implements Module {
     private BlockPos chest;
     private boolean open;
     private boolean alternate;
-    private boolean interacting;
+    private volatile boolean interacting;
     private boolean fading;
     private int window = -1;
     private volatile int updated = -1;
@@ -113,7 +115,6 @@ public final class AutoCarePackage implements Module {
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, WorldUnloadEvent.class, event -> clear());
         ModuleUtils.events().register(this, ClientTickStartEvent.class, this::tick);
         ModuleUtils.events().register(this, DepthMaskEvent.class, this::depth);
         ModuleUtils.events().register(this, InputUpdateStartEvent.class, this::input);
@@ -128,15 +129,8 @@ public final class AutoCarePackage implements Module {
 
     private void disable() {
         ModuleUtils.events().unregister(this);
-        clear();
-    }
-
-    private void clear() {
         chest = null;
         blockers.clear();
-        taken.clear();
-        interacting = false;
-        window = updated = -1;
     }
 
     private void tick(ClientTickStartEvent event) {
@@ -153,8 +147,9 @@ public final class AutoCarePackage implements Module {
             open = text.equals("OPEN!");
             break;
         }
+        if (chest == null) return;
         loot();
-        if (chest == null || !hideBlockers.get()) return;
+        if (!hideBlockers.get()) return;
         Vec3 eyes = mc.thePlayer.getPositionEyes(1);
         Vec3 center = new Vec3(chest).addVector(0.5, 0.5, 0.5);
         for (EntityOtherPlayerMP player : HypixelUtils.players()) {
@@ -162,23 +157,24 @@ public final class AutoCarePackage implements Module {
         }
     }
 
-    private boolean looking() {
-        MovingObjectPosition hit = mc.objectMouseOver;
-        return chest != null && hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+    private boolean looking(MovingObjectPosition hit) {
+        return hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
                 && chest.equals(hit.getBlockPos());
     }
 
     private void pick(PickEntityEvent event) {
-        if (hideBlockers.get() && looking()) event.getEntities().clear();
+        if (hideBlockers.get() && chest != null && looking(mc.objectMouseOver)) event.getEntities().clear();
     }
 
     private void input(InputUpdateStartEvent event) {
-        if (!autoClick.get() || mc.currentScreen != null || !looking()) return;
+        if (!autoClick.get() || chest == null || mc.currentScreen != null) return;
+        MovingObjectPosition hit = mc.objectMouseOver;
+        if (!looking(hit)) return;
         alternate = !alternate;
         if (alternate && !open) {
             if (!order.allows(PacketAction.DIG)) return;
             mc.thePlayer.swingItem();
-            mc.playerController.clickBlock(chest, mc.objectMouseOver.sideHit);
+            mc.playerController.clickBlock(chest, hit.sideHit);
             mc.playerController.resetBlockRemoving();
         } else {
             AccessorKeyBinding use = (AccessorKeyBinding) mc.gameSettings.keyBindUseItem;
@@ -194,7 +190,8 @@ public final class AutoCarePackage implements Module {
 
     private void send(PacketSendEvent event) {
         if (event.getPacket() instanceof C08PacketPlayerBlockPlacement) {
-            interacting = chest != null && chest.equals(((C08PacketPlayerBlockPlacement) event.getPacket()).getPosition());
+            BlockPos target = chest;
+            interacting = target != null && target.equals(((C08PacketPlayerBlockPlacement) event.getPacket()).getPosition());
         }
     }
 
@@ -210,31 +207,28 @@ public final class AutoCarePackage implements Module {
     }
 
     private void loot() {
-        if (!autoLoot.get() || !interacting || !(mc.currentScreen instanceof GuiChest)
-                || !(mc.thePlayer.openContainer instanceof ContainerChest)) return;
-        ContainerChest container = (ContainerChest) mc.thePlayer.openContainer;
-        IInventory inventory = container.getLowerChestInventory();
+        if (!autoLoot.get() || !interacting || !(mc.currentScreen instanceof GuiChest)) return;
+        Container container = mc.thePlayer.openContainer;
+        if (!(container instanceof ContainerChest)) return;
+        IInventory inventory = ((ContainerChest) container).getLowerChestInventory();
         if (!inventory.getDisplayName().getUnformattedText().isEmpty()) return;
-        if (window != container.windowId || updated == container.windowId) {
+        if (window != container.windowId) {
             window = container.windowId;
+            taken.clear();
+        }
+        if (updated == container.windowId) {
             updated = -1;
             taken.clear();
         }
         if (!order.canClick() || !movement.readyToClick()) return;
-        int best = -1, rank = 3;
-        for (int i = 0; i < inventory.getSizeInventory(); i++) {
-            ItemStack stack = inventory.getStackInSlot(i);
-            if (stack == null || taken.contains(i)) continue;
-            int value = priority(stack);
-            if (value < rank) {
-                best = i;
-                rank = value;
-            }
-        }
-        if (best >= 0) {
-            taken.add(best);
-            mc.playerController.windowClick(window, best, 0, 1, mc.thePlayer);
-        }
+        IntStream.range(0, inventory.getSizeInventory())
+                .filter(slot -> !taken.contains(slot) && inventory.getStackInSlot(slot) != null)
+                .boxed()
+                .min(Comparator.comparingInt(slot -> priority(inventory.getStackInSlot(slot))))
+                .ifPresent(slot -> {
+                    taken.add(slot);
+                    mc.playerController.windowClick(container.windowId, slot, 0, 1, mc.thePlayer);
+                });
     }
 
     private void render(RenderWorldEvent event) {

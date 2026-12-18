@@ -12,6 +12,7 @@ import opentera.module.Module;
 import opentera.util.ModuleUtils;
 
 public class JumpReset implements Module {
+    private static final Minecraft mc = Minecraft.getMinecraft();
     private BooleanOption disableWithJumpBoost;
     private volatile boolean receivedVelocity;
 
@@ -48,14 +49,12 @@ public class JumpReset implements Module {
     }
 
     public void onPacket(PacketReceiveEvent event) {
-        if (!(event.getPacket() instanceof S12PacketEntityVelocity)) return;
+        if (!(event.getPacket() instanceof S12PacketEntityVelocity) || mc.thePlayer == null) return;
         S12PacketEntityVelocity packet = (S12PacketEntityVelocity) event.getPacket();
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer != null && packet.getEntityID() == mc.thePlayer.getEntityId()) receivedVelocity = true;
+        if (packet.getEntityID() == mc.thePlayer.getEntityId()) receivedVelocity = true;
     }
 
     public void onInput(MovementInputUpdateEvent event) {
-        Minecraft mc = Minecraft.getMinecraft();
         if (mc.currentScreen != null) return;
         if (mc.thePlayer.hurtTime == 0) {
             receivedVelocity = false;

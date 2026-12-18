@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.item.ItemStack;
 
 public class EquippedItemUpdateEvent {
@@ -27,8 +26,10 @@ public class EquippedItemUpdateEvent {
         if (this == other) return true;
         if (!(other instanceof EquippedItemUpdateEvent)) return false;
         EquippedItemUpdateEvent that = (EquippedItemUpdateEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getStack(), that.getStack());
+        if (!that.canEqual(this)) return false;
+        ItemStack stack = getStack();
+        ItemStack otherStack = that.getStack();
+        return stack == null ? otherStack == null : stack.equals(otherStack);
     }
 
     @Override

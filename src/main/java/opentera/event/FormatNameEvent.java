@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.scoreboard.Team;
 
 public class FormatNameEvent {
@@ -39,10 +38,16 @@ public class FormatNameEvent {
         if (this == other) return true;
         if (!(other instanceof FormatNameEvent)) return false;
         FormatNameEvent that = (FormatNameEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getTeam(), that.getTeam())
-                && Objects.equals(getPlayer(), that.getPlayer())
-                && Objects.equals(getName(), that.getName());
+        if (!that.canEqual(this)) return false;
+        Team team = getTeam();
+        Team otherTeam = that.getTeam();
+        if (team == null ? otherTeam != null : !team.equals(otherTeam)) return false;
+        String player = getPlayer();
+        String otherPlayer = that.getPlayer();
+        if (player == null ? otherPlayer != null : !player.equals(otherPlayer)) return false;
+        String name = getName();
+        String otherName = that.getName();
+        return name == null ? otherName == null : name.equals(otherName);
     }
 
     @Override

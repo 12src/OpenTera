@@ -71,22 +71,19 @@ public class ClickGuiScreen extends GuiScreen {
         double x = mouseX / scale;
         double y = mouseY / scale;
         GlStateManager.pushMatrix();
-        try {
-            GlStateManager.scale(scale, scale, 1);
-            List<GuiWindow> windows = ClickGuiState.windows(false);
-            for (GuiWindow window : windows) window.updateDrag(x, y);
-            int hovered = ClickGuiState.colorPicker != null ? windows.size() : topWindowAt(windows, x, y);
-            drawChrome(hovered < 0 ? x : OFFSCREEN, hovered < 0 ? y : OFFSCREEN);
-            for (int i = 0; i < windows.size(); i++) {
-                GuiWindow window = windows.get(i);
-                if (window == ClickGuiState.palette) blurPalette(ClickGuiState.palette);
-                window.draw(i < hovered ? OFFSCREEN : x, i < hovered ? OFFSCREEN : y);
-            }
-            if (ClickGuiState.colorPicker != null) ClickGuiState.colorPicker.draw(x, y);
-            drawTooltip();
-        } finally {
-            GlStateManager.popMatrix();
+        GlStateManager.scale(scale, scale, 1);
+        List<GuiWindow> windows = ClickGuiState.windows(false);
+        for (GuiWindow window : windows) window.updateDrag(x, y);
+        int hovered = ClickGuiState.colorPicker != null ? windows.size() : topWindowAt(windows, x, y);
+        drawChrome(hovered < 0 ? x : OFFSCREEN, hovered < 0 ? y : OFFSCREEN);
+        for (int i = 0; i < windows.size(); i++) {
+            GuiWindow window = windows.get(i);
+            if (window == ClickGuiState.palette) blurPalette(ClickGuiState.palette);
+            window.draw(i < hovered ? OFFSCREEN : x, i < hovered ? OFFSCREEN : y);
         }
+        if (ClickGuiState.colorPicker != null) ClickGuiState.colorPicker.draw(x, y);
+        drawTooltip();
+        GlStateManager.popMatrix();
     }
 
     private static void blurPalette(Palette palette) {

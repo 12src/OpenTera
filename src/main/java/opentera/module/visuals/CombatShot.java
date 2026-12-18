@@ -1,7 +1,5 @@
 package opentera.module.visuals;
 
-import java.util.Objects;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.projectile.EntityArrow;
 
 public final class CombatShot {
@@ -44,10 +42,11 @@ public final class CombatShot {
         if (this == other) return true;
         if (!(other instanceof CombatShot)) return false;
         CombatShot that = (CombatShot) other;
-        return getTick() == that.getTick()
-                && isGrounded() == that.isGrounded()
-                && isNearEntity() == that.isNearEntity()
-                && Objects.equals(getArrow(), that.getArrow());
+        if (getTick() != that.getTick() || isGrounded() != that.isGrounded()
+                || isNearEntity() != that.isNearEntity()) return false;
+        EntityArrow arrow = getArrow();
+        EntityArrow otherArrow = that.getArrow();
+        return arrow == null ? otherArrow == null : arrow.equals(otherArrow);
     }
 
     @Override

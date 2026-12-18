@@ -77,16 +77,19 @@ public final class Refiller implements Module {
         if (event.isCancelled() || event.getAction() != MouseAction.USE) return;
         ItemStack stack = mc.thePlayer.getHeldItem();
         if (stack == null || !(stack.getItem() instanceof ItemBlock) && !PitUtils.isJumpPotion(stack)) return;
-        int current = mc.thePlayer.inventory.currentItem;
-        if (stack.getItem() instanceof ItemBlock && items.blockCount(current) <= 0) {
+        if (isExhaustedBlock(mc.thePlayer.inventory.currentItem)) {
             event.setCancelled(true);
-            return;
+            if (refill != null) return;
         }
-        if (refill != null) return;
         String name = stack.getDisplayName();
-        refill = item -> item != null && name.equals(item.getDisplayName());
-        slot = current;
+        refill = item -> item != null && item.getDisplayName().equals(name);
+        slot = mc.thePlayer.inventory.currentItem;
         remaining = delay.get();
+    }
+
+    private boolean isExhaustedBlock(int index) {
+        ItemStack stack = mc.thePlayer.inventory.mainInventory[index];
+        return stack != null && stack.getItem() instanceof ItemBlock && items.blockCount(index) == 0;
     }
 
     private void tick(ClientTickStartEvent event) {
@@ -98,20 +101,19 @@ public final class Refiller implements Module {
         }
         InventoryPlayer inventory = mc.thePlayer.inventory;
         ItemStack stack = inventory.mainInventory[slot];
-        if (refill.test(stack) && (!(stack.getItem() instanceof ItemBlock) || items.blockCount(slot) > 0)) {
+        boolean exhausted = isExhaustedBlock(slot);
+        if (refill.test(stack) && !exhausted) {
             remaining = delay.get();
             return;
         }
-        if (stack != null && !(stack.getItem() instanceof ItemBlock && items.blockCount(slot) <= 0)) {
-            if (stack.getItem() != Items.glass_bottle) {
-                refill = null;
-                return;
-            }
-            if (dropBottle.get() && inventory.currentItem == slot) {
-                if (mc.currentScreen != null || !order.allows(PacketAction.DROP)) return;
-                mc.thePlayer.dropOneItem(true);
-                inventory.decrStackSize(slot, stack.stackSize);
-            }
+        if (stack != null && !exhausted && stack.getItem() != Items.glass_bottle) {
+            refill = null;
+            return;
+        }
+        if (dropBottle.get() && stack != null && stack.getItem() == Items.glass_bottle && inventory.currentItem == slot) {
+            if (mc.currentScreen != null || !order.allows(PacketAction.DROP)) return;
+            mc.thePlayer.dropOneItem(true);
+            inventory.decrStackSize(slot, stack.stackSize);
         }
         if (remaining-- > 0) return;
         items.equip(slot, refill);

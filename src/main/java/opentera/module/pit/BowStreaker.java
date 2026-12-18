@@ -3,6 +3,7 @@ package opentera.module.pit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.client.entity.EntityPlayerSP;
@@ -21,6 +22,7 @@ import opentera.module.Category;
 import opentera.module.Module;
 import opentera.module.player.PacketAction;
 import opentera.module.player.PacketOrder;
+import opentera.pit.PitItemType;
 import opentera.pit.PitMapType;
 import opentera.util.ArrowUtils;
 import opentera.util.HypixelUtils;
@@ -89,8 +91,8 @@ public final class BowStreaker implements Module {
 
     private void disable() {
         ModuleUtils.events().unregister(this);
-        drawn = 0;
         target = null;
+        drawn = 0;
     }
 
     private void stop(String reason) {
@@ -100,48 +102,66 @@ public final class BowStreaker implements Module {
 
     private boolean eligible(EntityOtherPlayerMP player, PitMapType map) {
         if (!targetThreats.get() && PitUtils.hasMysticPantsOrDiamondChest(player)) return false;
-        ItemStack helmet = player.getEquipmentInSlot(4);
+        ItemStack helmet = player.getEquipmentInSlot(PitItemType.HELMET.getArmorSlot());
         if (!targetFancyHatWearers.get() && helmet != null && helmet.getItem() == Items.leather_helmet) return false;
         double radius = map.getRingRadius() - 1.5;
-        return player.posX * player.posX + player.posZ * player.posZ <= radius * radius
-                && player.posY <= map.getRingY() + 2.5;
+        if (player.posX * player.posX + player.posZ * player.posZ > radius * radius) return false;
+        return player.posY <= map.getRingY() + 2.5;
+    }
+
+    private boolean drawing() {
+        return drawn > 0 && drawn < pullTicks.get();
     }
 
     private void release(ItemUseStopEvent event) {
-        if (drawn > 0 && drawn < pullTicks.get()) event.setCancelled(true);
+        if (!event.isCancelled() && drawing()) event.setCancelled(true);
     }
 
     private void update(PlayerTickEndEvent event) {
-        EntityPlayerSP player = mc.thePlayer;
-        PitMapType map = PitUtils.currentMap();
-        if (mc.currentScreen instanceof GuiContainer) stop("for opening a container");
-        else if (map == null) stop("for not being in a map");
-        else if (PitUtils.inSpawn(player)) stop("for being in spawn");
-        else if (player.getHeldItem() == null || player.getHeldItem().getItem() != Items.bow) stop("for not holding a bow");
-        else {
-            if (!player.isUsingItem()) {
-                drawn = 0;
-                target = null;
-            }
-            List<EntityOtherPlayerMP> players = HypixelUtils.players();
-            if (target == null || !players.contains(target) || !eligible(target, map) || !hasNeighbours(target, players)) {
-                target = players.stream().filter(p -> eligible(p, map))
-                        .filter(p -> hasNeighbours(p, players))
-                        .max(Comparator.comparingDouble(player::getDistanceSqToEntity)).orElse(null);
-                yawOffset = ThreadLocalRandom.current().nextDouble(-0.5, 0.5);
-                pitchOffset = ThreadLocalRandom.current().nextDouble(-0.75, 0.75);
-            }
-            if (target == null) return;
-            if (drawn == 0) {
-                if (!order.allows(PacketAction.USE)) return;
-                drawn = 1;
-                mc.playerController.sendUseItem(player, mc.theWorld, player.getHeldItem());
-                return;
-            }
-            drawn++;
-            if (aimAutomatically.get()) aim(player, map);
-            if (drawn >= pullTicks.get() && mc.currentScreen != null) mc.playerController.onStoppedUsingItem(player);
+        if (mc.currentScreen instanceof GuiContainer) {
+            stop("for opening a container");
+            return;
         }
+        PitMapType map = PitUtils.currentMap();
+        if (map == null) {
+            stop("for not being in a map");
+            return;
+        }
+        EntityPlayerSP player = mc.thePlayer;
+        if (PitUtils.inSpawn(player)) {
+            stop("for being in spawn");
+            return;
+        }
+        ItemStack held = player.getHeldItem();
+        if (held == null || held.getItem() != Items.bow) {
+            stop("for not holding a bow");
+            return;
+        }
+        if (!player.isUsingItem()) {
+            drawn = 0;
+            target = null;
+        }
+        List<EntityOtherPlayerMP> players = HypixelUtils.players();
+        List<EntityOtherPlayerMP> targets = players.stream()
+                .filter(p -> eligible(p, map))
+                .filter(p -> hasNeighbours(p, players))
+                .sorted(Comparator.comparingDouble(player::getDistanceSqToEntity).reversed())
+                .collect(Collectors.toList());
+        if (targets.isEmpty()) return;
+        if (target == null || !targets.contains(target)) {
+            target = targets.get(0);
+            yawOffset = ThreadLocalRandom.current().nextDouble(-0.5, 0.5);
+            pitchOffset = ThreadLocalRandom.current().nextDouble(-0.75, 0.75);
+        }
+        if (drawn == 0) {
+            if (!order.allows(PacketAction.USE)) return;
+            drawn = 1;
+            mc.playerController.sendUseItem(player, mc.theWorld, held);
+            return;
+        }
+        drawn++;
+        if (aimAutomatically.get()) aim(player, map);
+        if (!drawing() && mc.currentScreen != null) mc.playerController.onStoppedUsingItem(player);
     }
 
     private boolean hasNeighbours(EntityOtherPlayerMP candidate, List<EntityOtherPlayerMP> players) {
@@ -152,14 +172,15 @@ public final class BowStreaker implements Module {
     private void aim(EntityPlayerSP player, PitMapType map) {
         double dx = target.posX - player.posX;
         double dz = target.posZ - player.posZ;
-        double pitch = ArrowUtils.solvePitch(Math.hypot(dx, dz), player.posY + player.getEyeHeight() - 1 - map.getRingY());
-        if (!Double.isFinite(pitch)) return;
-        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90 + yawOffset);
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        double pitch = ArrowUtils.solvePitch(distance, player.posY + player.getEyeHeight() - 1 - map.getRingY()) + pitchOffset;
+        if (Double.isNaN(pitch)) return;
+        double yaw = Math.toDegrees(Math.atan2(dz, dx)) - 90 + yawOffset;
         float factor = (float) smoothing.get();
-        player.rotationYaw = (float) RotationUtils.snap(player.rotationYaw,
-                player.rotationYaw + RotationUtils.smoothDelta(player.rotationYaw, yaw, factor));
-        float delta = RotationUtils.smoothDelta(player.rotationPitch, (float) (pitch + pitchOffset), factor);
-        player.rotationPitch = (float) RotationUtils.snap(player.rotationPitch,
-                MathHelper.clamp_float(player.rotationPitch + delta, -90, 90));
+        float nextYaw = player.rotationYaw + RotationUtils.smoothDelta(player.rotationYaw, (float) yaw, factor);
+        float nextPitch = MathHelper.clamp_float(player.rotationPitch
+                + RotationUtils.smoothDelta(player.rotationPitch, (float) pitch, factor), -90, 90);
+        player.rotationYaw = (float) RotationUtils.snap(player.rotationYaw, nextYaw);
+        player.rotationPitch = (float) RotationUtils.snap(player.rotationPitch, nextPitch);
     }
 }

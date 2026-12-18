@@ -6,6 +6,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.network.NetHandlerPlayClient;
@@ -37,6 +39,7 @@ import opentera.module.Module;
 import opentera.module.player.PacketAction;
 import opentera.module.player.PacketOrder;
 import opentera.pit.PitEnchantmentType;
+import opentera.pit.PitMysticItem;
 import opentera.ui.TargetWidget;
 import opentera.ui.WidgetUtils;
 import opentera.util.ModuleUtils;
@@ -77,9 +80,10 @@ public final class KillAura implements Module {
     private BooleanOption halveHealth;
     private BooleanOption vanillaFont;
     private final Queue<Packet<?>> heldPackets = new ConcurrentLinkedQueue<>();
-    private boolean holding;
+    private volatile boolean holding;
     private boolean inReach;
     private boolean attackHeld;
+    private boolean firstRotation;
     private boolean preparedHit;
     private EntityLivingBase target;
     private int tick;
@@ -178,6 +182,7 @@ public final class KillAura implements Module {
     }
 
     private void enable() {
+        firstRotation = true;
         ModuleUtils.events().register(this, ClientTickStartEvent.class, this::update);
         ModuleUtils.events().register(this, MouseActionEvent.class, this::mouse);
         ModuleUtils.events().register(this, PacketSendEvent.class, -3, this::send);
@@ -187,6 +192,7 @@ public final class KillAura implements Module {
     private void disable() {
         ModuleUtils.events().unregister(this);
         target = null;
+        inReach = preparedHit = false;
         postponed = borrowed = 0;
         flush();
     }
@@ -206,26 +212,24 @@ public final class KillAura implements Module {
     }
 
     private boolean allowed() {
-        if (mc.currentScreen != null || mc.thePlayer == null || requiresHold.get()
-                && !mc.gameSettings.keyBindAttack.isKeyDown()) return false;
         if (!blocking() && (mc.thePlayer.isUsingItem() || mc.gameSettings.keyBindUseItem.isKeyDown())) return false;
         return !(disableInSpawn.get() && PitUtils.inSpawn(mc.thePlayer))
                 && !((AccessorPlayerControllerMP) mc.playerController).isHittingBlock() && order.allows(PacketAction.ATTACK);
     }
 
-    private synchronized void update(ClientTickStartEvent event) {
+    private void update(ClientTickStartEvent event) {
         tick++;
         flush();
         holding = mc.thePlayer != null && mc.thePlayer.isUsingItem() && blocking();
     }
 
-    private synchronized void send(PacketSendEvent event) {
-        if (!holding || event.isCancelled()) return;
+    private void send(PacketSendEvent event) {
+        if (event.isCancelled() || !holding) return;
         heldPackets.add(event.getPacket());
         event.setCancelled(true);
     }
 
-    private synchronized void flush() {
+    private void flush() {
         holding = false;
         NetHandlerPlayClient handler = mc.getNetHandler();
         if (handler == null || !handler.getNetworkManager().isChannelOpen()) {
@@ -238,58 +242,99 @@ public final class KillAura implements Module {
     }
 
     private void mouse(MouseActionEvent event) {
-        if (event.isCancelled() || mc.thePlayer == null) return;
-        if (event.getAction() == MouseAction.USE && blocking() && target != null
-                || event.getAction() == MouseAction.ATTACK && allowed() && choose() != null) event.setCancelled(true);
+        if (event.isCancelled()) return;
+        if (event.getAction() == MouseAction.USE && !blocking()) return;
+        if (target != null || event.getAction() == MouseAction.ATTACK && allowed() && choose() != null) {
+            event.setCancelled(true);
+        }
     }
 
     private static boolean immune(EntityLivingBase entity) {
         return entity.hurtResistantTime > entity.maxHurtResistantTime / 2;
     }
 
+    private Vec3 eyePosition() {
+        return mc.thePlayer.getPositionVector().addVector(0, mc.thePlayer.getEyeHeight(), 0);
+    }
+
     private EntityLivingBase choose() {
         EntityPlayerSP player = mc.thePlayer;
-        Vec3 eyes = player.getPositionEyes(1);
+        float angle = fov.get();
         double range = Math.max(3, swingRange.get());
+        Vec3 eyes = eyePosition();
         AxisAlignedBB area = player.getEntityBoundingBox().expand(range, range, range);
-        int threshold = PitUtils.hasEnchantment(player, PitEnchantmentType.P_MIND_ASSAULT)
-                ? mindAssaultThreshold.get() : healthThreshold.get();
         List<EntityLivingBase> candidates = new ArrayList<>();
         for (EntityLivingBase entity : mc.theWorld.getEntitiesWithinAABB(EntityLivingBase.class, area)) {
-            if (!targeting.canTarget(entity, players.get(), hostiles.get(), mobs.get(), botCheck.get())) continue;
-            AxisAlignedBB box = RotationUtils.hitBox(entity);
-            if (RotationUtils.distanceSquared(eyes, box) > range * range) continue;
-            if (!box.expand(0, 9999, 0).isVecInside(eyes)
-                    && RotationUtils.yawDifference(player.getPositionVector(), player.rotationYaw, entity) > fov.get() / 2f) continue;
-            candidates.add(entity);
+            if (RotationUtils.distanceSquared(eyes, RotationUtils.hitBox(entity)) < range * range
+                    && (RotationUtils.yawDifference(player.getPositionVector(), player.rotationYaw, entity) < angle / 2
+                    || RotationUtils.hitBox(entity).expand(0, 9999, 0).isVecInside(eyes))
+                    && targeting.canTarget(entity, players.get(), hostiles.get(), mobs.get(), botCheck.get())) {
+                candidates.add(entity);
+            }
         }
-        Comparator<EntityLivingBase> ranking = Comparator
-                .comparing((EntityLivingBase entity) -> RotationUtils.distanceSquared(eyes, RotationUtils.hitBox(entity)) > 9)
-                .thenComparing(entity -> entity.getHealth() + entity.getAbsorptionAmount() >= threshold)
-                .thenComparingDouble(entity -> RotationUtils.yawDifference(player.getPositionVector(), player.rotationYaw, entity));
-        EntityLivingBase best = candidates.stream().min(ranking).orElse(null);
-        if (best == null || switchingFov.get() == 0 || !immune(best)) return best;
-        return candidates.stream().filter(entity -> entity != best && !immune(entity))
-                .filter(entity -> RotationUtils.distanceSquared(eyes, RotationUtils.hitBox(entity)) <= 9)
-                .filter(entity -> RotationUtils.angleBetween(eyes, best, entity) <= switchingFov.get())
-                .min(Comparator.comparingDouble(entity -> RotationUtils.angleBetween(eyes, best, entity))).orElse(best);
+        if (candidates.isEmpty()) return null;
+        PitMysticItem pants = PitMysticItem.fromItemStack(player.getEquipmentInSlot(2));
+        int threshold = pants != null && pants.hasEnchantment(PitEnchantmentType.P_MIND_ASSAULT)
+                ? mindAssaultThreshold.get() : healthThreshold.get();
+        Comparator<EntityLivingBase> byYaw = Comparator.comparingDouble(entity ->
+                RotationUtils.yawDifference(player.getPositionVector(), player.rotationYaw, entity));
+        Vec3 origin = eyePosition();
+        List<EntityLivingBase> nearby = candidates.stream()
+                .filter(entity -> RotationUtils.distanceSquared(origin, RotationUtils.hitBox(entity)) < 9)
+                .collect(Collectors.toList());
+        EntityLivingBase best = pick(nearby, threshold, byYaw);
+        if (best == null) return pick(candidates, threshold, byYaw);
+        float cone = switchingFov.get();
+        if (cone <= 0 || !immune(best)) return best;
+        Vec3 position = player.getPositionVector();
+        Vec3 view = position.addVector(0, player.getEyeHeight(), 0);
+        return nearby.stream().filter(entity -> entity != best && !immune(entity))
+                .filter(entity -> RotationUtils.angleBetween(position, best, entity) <= cone)
+                .min(Comparator.comparingDouble(entity -> RotationUtils.hitBox(entity).isVecInside(view)
+                        ? 0 : RotationUtils.angleBetween(position, best, entity))).orElse(best);
+    }
+
+    private static EntityLivingBase pick(List<EntityLivingBase> candidates, int threshold,
+                                         Comparator<EntityLivingBase> byYaw) {
+        return candidates.stream().filter(entity -> entity.getHealth() + entity.getAbsorptionAmount() < threshold)
+                .min(byYaw).orElseGet(() -> candidates.stream().min(byYaw).orElse(null));
+    }
+
+    private Vec3 aimPoint(EntityLivingBase entity) {
+        Vec3 eyes = eyePosition();
+        if (RotationUtils.hitBox(entity).isVecInside(eyes)) return eyes.add(mc.thePlayer.getLookVec());
+        Vec3 visible = RotationUtils.closestVisiblePoint(entity);
+        if (visible == null) return null;
+        AxisAlignedBB box = RotationUtils.hitBox(entity);
+        double reach = mc.playerController.getBlockReachDistance();
+        Vec3 level = eyes.addVector(0, entity.posY - eyes.yCoord, 0);
+        double distance = Math.sqrt(RotationUtils.distanceSquared(level, entity.getEntityBoundingBox()));
+        double weight = Math.max(reach - distance, 0) / reach;
+        AxisAlignedBB column = box.expand(0, 9999, 0);
+        Vec3 direction = column.isVecInside(eyes) ? mc.thePlayer.getLookVec() : visible.subtract(eyes).normalize();
+        Vec3 exit = RotationUtils.rayExit(eyes, direction, column);
+        if (exit == null) return visible;
+        Vec3 delta = exit.subtract(visible);
+        Vec3 point = visible.addVector(delta.xCoord * weight, 0, delta.zCoord * weight);
+        return mc.theWorld.rayTraceBlocks(eyes, point, false, true, false) == null ? point : visible;
     }
 
     private Vec3 intercept(float yaw, float pitch) {
-        Vec3 eyes = mc.thePlayer.getPositionEyes(1);
+        double reach = mc.playerController.getBlockReachDistance();
+        Vec3 eyes = eyePosition();
         Vec3 direction = RotationUtils.direction(yaw, pitch);
-        Vec3 end = eyes.addVector(direction.xCoord * 3, direction.yCoord * 3, direction.zCoord * 3);
+        Vec3 end = eyes.addVector(direction.xCoord * reach, direction.yCoord * reach, direction.zCoord * reach);
         AxisAlignedBB box = RotationUtils.hitBox(target);
         if (box.isVecInside(eyes)) return eyes;
         MovingObjectPosition hit = box.calculateIntercept(eyes, end);
-        return hit == null || mc.theWorld.rayTraceBlocks(eyes, hit.hitVec, false, true, false) != null ? null : hit.hitVec;
+        return hit == null || eyes.distanceTo(hit.hitVec) > 3 ? null : hit.hitVec;
     }
 
     private boolean click(int rate, double drift) {
         boolean scheduled = attributes.shouldClick(rate, drift, tick, 0);
         if (scheduled && borrowed > 0) {
             borrowed--;
-            return false;
+            scheduled = false;
         }
         int due = sync.ticksUntilHit(target);
         if (scheduled && due > 0 && due <= 3) {
@@ -313,73 +358,83 @@ public final class KillAura implements Module {
     }
 
     private void rotate(PlayerRotateEvent event) {
-        try {
-            float baseYaw = displace.restoreYaw(event.getLastReportedYaw());
-            boolean pressed = mc.gameSettings.keyBindAttack.isKeyDown();
-            boolean firstPress = pressed && requiresHold.get() && !attackHeld;
-            attackHeld = pressed;
-            EntityLivingBase next = !event.isCancelled() && allowed() ? choose() : null;
-            Vec3 eyes = mc.thePlayer.getPositionEyes(1);
-            Vec3 point = next == null ? null : RotationUtils.hitBox(next).isVecInside(eyes)
-                    ? eyes.add(mc.thePlayer.getLookVec()) : RotationUtils.closestVisiblePoint(next);
-            if (point == null) next = null;
-            if (target != next || next == null) {
-                postponed = borrowed = 0;
-                inReach = preparedHit = false;
-            }
-            target = next;
-            if (target == null) return;
-            Vec3 delta = point.subtract(eyes);
-            float desiredYaw = (float) Math.toDegrees(Math.atan2(delta.zCoord, delta.xCoord)) - 90;
-            float desiredPitch = (float) -Math.toDegrees(Math.atan2(delta.yCoord, Math.hypot(delta.xCoord, delta.zCoord)));
-            float factor = (float) smoothing.get();
-            float yaw = baseYaw;
-            float pitch = event.getPitch();
-            float yawDelta = RotationUtils.smoothDelta(yaw, desiredYaw, factor);
-            float pitchDelta = RotationUtils.smoothDelta(pitch, desiredPitch, factor);
-            if (Math.abs(yawDelta) > 1 || Math.abs(pitchDelta) > 1) {
-                yaw += yawDelta;
-                pitch += pitchDelta;
-            }
-            boolean block = blocking();
-            boolean turn = !block && displace.applies(target);
-            int rate = block ? autoBlockCps.get() : turn ? displace.attacksPerSecond() : cps.get();
-            double drift = block ? autoBlockVariance.get() : turn ? displace.clickVariance() : variance.get();
-            boolean reachable = RotationUtils.distanceSquared(eyes, RotationUtils.hitBox(target)) <= 9;
-            boolean immediate = reachable && !inReach || firstPress;
-            inReach = reachable;
-            boolean nextClick = attributes.shouldClick(rate, drift, tick, 1);
-            float adjusted = turn && (immediate || nextClick) ? displace.turn(target, yaw) : yaw;
-            boolean prepare = immediate && adjusted != yaw;
-            if (block) {
-                if (mc.thePlayer.isUsingItem()) {
-                    if (nextClick && order.allows(PacketAction.RELEASE)) mc.playerController.onStoppedUsingItem(mc.thePlayer);
-                } else {
-                    attack(intercept(yaw, pitch), true, attributes.shouldClick(rate, drift, tick, 0));
-                }
-            } else if (!prepare && (immediate || preparedHit || click(rate, drift))) {
-                attack(intercept(yaw, pitch), false, true);
-            }
-            preparedHit = prepare;
-            yaw = adjusted;
-            event.rotate(yaw, pitch);
-        } finally {
-            flush();
-        }
+        if (!event.isCancelled() && processRotation(event)) return;
+        flush();
     }
 
-    private void attack(Vec3 hit, boolean block, boolean swing) {
-        EntityPlayerSP player = mc.thePlayer;
-        if (swing) player.swingItem();
-        if (swing && hit != null) {
-            mc.playerController.attackEntity(player, target);
-            if (!immune(target)) target.hurtResistantTime = target.maxHurtResistantTime;
+    private boolean processRotation(PlayerRotateEvent event) {
+        float baseYaw = displace.restoreYaw(event.getLastReportedYaw());
+        boolean pressed = mc.gameSettings.keyBindAttack.isKeyDown();
+        boolean firstPress = firstRotation || requiresHold.get() && pressed && !attackHeld;
+        firstRotation = false;
+        attackHeld = pressed;
+        if (event.isRotated() || requiresHold.get() && !mc.gameSettings.keyBindAttack.isKeyDown()
+                || mc.currentScreen != null || !allowed()) {
+            target = null;
+            inReach = preparedHit = false;
+            postponed = borrowed = 0;
+            return false;
         }
-        if (!block) return;
+        EntityLivingBase next = choose();
+        Vec3 point = next == null ? null : aimPoint(next);
+        if (target != next) inReach = preparedHit = false;
+        target = point == null ? null : next;
+        if (target == null) return false;
+
+        Vec3 delta = point.subtract(eyePosition());
+        float desiredYaw = (float) Math.toDegrees(Math.atan2(delta.zCoord, delta.xCoord)) - 90;
+        double horizontal = Math.sqrt(delta.xCoord * delta.xCoord + delta.zCoord * delta.zCoord);
+        float desiredPitch = (float) -Math.toDegrees(Math.atan2(delta.yCoord, horizontal));
+        float factor = (float) smoothing.get();
+        float yawDelta = RotationUtils.smoothDelta(baseYaw, desiredYaw, factor);
+        float pitchDelta = RotationUtils.smoothDelta(event.getLastReportedPitch(), desiredPitch, factor);
+        boolean rotate = Math.abs(yawDelta) > 1 || Math.abs(pitchDelta) > 1;
+        if (pitchDelta != 0 && yawDelta == 0) yawDelta = ThreadLocalRandom.current().nextFloat() * 2 - 1;
+        else if (yawDelta != 0 && pitchDelta == 0) pitchDelta = ThreadLocalRandom.current().nextFloat() * 2 - 1;
+        float yaw = (rotate ? yawDelta : 0) + baseYaw;
+        float pitch = (rotate ? pitchDelta : 0) + event.getLastReportedPitch();
+
+        boolean block = blocking();
+        int rate = block ? autoBlockCps.get() : displace.applies(target) ? displace.attacksPerSecond() : cps.get();
+        double drift = block ? autoBlockVariance.get() : displace.applies(target) ? displace.clickVariance() : variance.get();
+        boolean reachable = RotationUtils.distanceSquared(eyePosition(), RotationUtils.hitBox(target)) < 9;
+        boolean immediate = reachable && !inReach || firstPress;
+        inReach = reachable;
+        boolean prepare = !block && immediate && displace.canTurn(target);
+        boolean nextClick = prepare || attributes.shouldClick(rate, drift, tick, 1);
+        boolean released = false;
+        if (block) {
+            released = autoBlock(yaw, pitch, attributes.shouldClick(rate, drift, tick, 0), nextClick);
+        } else if (!prepare && (immediate || preparedHit || click(rate, drift))) {
+            attack(yaw, pitch);
+        }
+        preparedHit = prepare;
+        event.rotate(nextClick ? displace.turn(target, yaw) : yaw, pitch);
+        return released;
+    }
+
+    private void attack(float yaw, float pitch) {
+        EntityPlayerSP player = mc.thePlayer;
+        player.swingItem();
+        if (intercept(yaw, pitch) == null) return;
+        mc.playerController.attackEntity(player, target);
+        if (!immune(target)) target.hurtResistantTime = target.maxHurtResistantTime;
+    }
+
+    private boolean autoBlock(float yaw, float pitch, boolean swing, boolean nextClick) {
+        EntityPlayerSP player = mc.thePlayer;
+        if (player.isUsingItem()) {
+            if (!nextClick || !order.allows(PacketAction.RELEASE)) return false;
+            mc.playerController.onStoppedUsingItem(player);
+            return true;
+        }
+        if (swing) attack(yaw, pitch);
+        Vec3 hit = intercept(yaw, pitch);
         if (hit != null) {
             mc.playerController.isPlayerRightClickingOnEntity(player, target, new MovingObjectPosition(target, hit));
             mc.playerController.interactWithEntitySendPacket(player, target);
         }
         if (order.allows(PacketAction.USE)) mc.playerController.sendUseItem(player, mc.theWorld, player.getHeldItem());
+        return false;
     }
 }

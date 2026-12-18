@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.client.entity.AbstractClientPlayer;
 
 public class RenderPlayerEndEvent {
@@ -23,8 +22,10 @@ public class RenderPlayerEndEvent {
         if (this == other) return true;
         if (!(other instanceof RenderPlayerEndEvent)) return false;
         RenderPlayerEndEvent that = (RenderPlayerEndEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getPlayer(), that.getPlayer());
+        if (!that.canEqual(this)) return false;
+        AbstractClientPlayer player = getPlayer();
+        AbstractClientPlayer otherPlayer = that.getPlayer();
+        return player == null ? otherPlayer == null : player.equals(otherPlayer);
     }
 
     @Override

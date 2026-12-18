@@ -58,16 +58,16 @@ public class Blink implements Module {
 
     public void onDisable() {
         ModuleUtils.events().unregister(this);
-        NetHandlerPlayClient handler = Minecraft.getMinecraft().getNetHandler();
-        if (handler == null || !handler.getNetworkManager().isChannelOpen()) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.getNetHandler() == null || !mc.getNetHandler().getNetworkManager().isChannelOpen()) {
             outgoing.clear();
             incoming.clear();
             return;
         }
-        AccessorNetworkManager network = (AccessorNetworkManager) handler.getNetworkManager();
+        AccessorNetworkManager network = (AccessorNetworkManager) mc.getNetHandler().getNetworkManager();
         Packet<?> packet;
         while ((packet = outgoing.poll()) != null) network.dispatchPacket(packet, null);
-        while ((packet = incoming.poll()) != null) replay(packet, handler);
+        while ((packet = incoming.poll()) != null) replay(packet, mc.getNetHandler());
     }
 
     @SuppressWarnings("unchecked")

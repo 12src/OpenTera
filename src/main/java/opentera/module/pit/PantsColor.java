@@ -48,10 +48,12 @@ public class PantsColor implements Module {
     public void onTooltip(TooltipEvent event) {
         if (!HypixelUtils.isInPit()) return;
         PitMysticItem item = PitMysticItem.fromItemStack(event.getItem());
-        if (item == null || item.getTier() == 3) return;
+        if (item == null) return;
         if (item.getType() != PitItemType.SWORD && item.getType() != PitItemType.BOW) return;
-        int index = item.getNonce() % COLORS.length;
+        if (item.getTier() == 3) return;
+        String color = COLORS[item.getNonce() % COLORS.length];
+        EnumChatFormatting formatting = FORMATTING[item.getNonce() % FORMATTING.length];
         event.getLines().add("");
-        event.getLines().add(FORMATTING[index] + "Requires " + COLORS[index] + " pants for Tier 3");
+        event.getLines().add(formatting + "Requires " + color + " pants for Tier 3");
     }
 }

@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.util.ResourceLocation;
 
@@ -34,9 +33,13 @@ public class SkinEvent {
         if (this == other) return true;
         if (!(other instanceof SkinEvent)) return false;
         SkinEvent that = (SkinEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getInfo(), that.getInfo())
-                && Objects.equals(getSkin(), that.getSkin());
+        if (!that.canEqual(this)) return false;
+        NetworkPlayerInfo info = getInfo();
+        NetworkPlayerInfo otherInfo = that.getInfo();
+        if (info == null ? otherInfo != null : !info.equals(otherInfo)) return false;
+        ResourceLocation skin = getSkin();
+        ResourceLocation otherSkin = that.getSkin();
+        return skin == null ? otherSkin == null : skin.equals(otherSkin);
     }
 
     @Override

@@ -10,6 +10,7 @@ import net.minecraft.client.particle.EntitySpellParticleFX;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
+import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.projectile.EntityArrow;
@@ -33,6 +34,7 @@ import opentera.module.Category;
 import opentera.module.Module;
 import opentera.module.ProfileList;
 import opentera.pit.PitEnchantmentType;
+import opentera.pit.PitMysticItem;
 import opentera.util.ArrowUtils;
 import opentera.util.HypixelUtils;
 import opentera.util.MessageLevel;
@@ -67,8 +69,8 @@ public final class TelebowEsp implements Module {
     private ColorOption enemyPillarColor;
     private ColorOption truceTrajectoryColor;
     private ColorOption trucePillarColor;
-    private final Map<EntityArrow, List<Vec3>> pending = new HashMap<>();
     private final Map<EntityArrow, List<Vec3>> shots = new HashMap<>();
+    private final Map<EntityArrow, List<Vec3>> pending = new HashMap<>();
     private final Map<EntityArrow, Integer> landed = new HashMap<>();
     private int sinceRelease = 10;
 
@@ -140,12 +142,12 @@ public final class TelebowEsp implements Module {
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, WorldUnloadEvent.class, event -> clear());
         ModuleUtils.events().register(this, ArrowVelocityEvent.class, this::arrow);
         ModuleUtils.events().register(this, ClientTickStartEvent.class, this::update);
         ModuleUtils.events().register(this, PacketSendEvent.class, this::release);
         ModuleUtils.events().register(this, ParticleSpawnEvent.class, this::particle);
         ModuleUtils.events().register(this, RenderWorldEvent.class, this::render);
+        ModuleUtils.events().register(this, WorldUnloadEvent.class, event -> clear());
     }
 
     private void disable() {
@@ -154,8 +156,8 @@ public final class TelebowEsp implements Module {
     }
 
     private void clear() {
-        pending.clear();
         shots.clear();
+        pending.clear();
         landed.clear();
         sinceRelease = 10;
     }
@@ -165,17 +167,19 @@ public final class TelebowEsp implements Module {
     }
 
     private void release(PacketSendEvent event) {
-        if (!(event.getPacket() instanceof C07PacketPlayerDigging) || mc.thePlayer == null) return;
+        if (!(event.getPacket() instanceof C07PacketPlayerDigging)) return;
         C07PacketPlayerDigging packet = (C07PacketPlayerDigging) event.getPacket();
-        if (packet.getStatus() == C07PacketPlayerDigging.Action.RELEASE_USE_ITEM && mc.thePlayer.isSneaking()
-                && PitUtils.hasEnchantment(mc.thePlayer, PitEnchantmentType.B_TELEBOW)) sinceRelease = 0;
+        if (packet.getStatus() != C07PacketPlayerDigging.Action.RELEASE_USE_ITEM
+                || mc.thePlayer == null || !mc.thePlayer.isSneaking()) return;
+        PitMysticItem item = PitMysticItem.fromItemStack(mc.thePlayer.getHeldItem());
+        if (item != null && item.hasEnchantment(PitEnchantmentType.B_TELEBOW)) sinceRelease = 0;
     }
 
     private void arrow(ArrowVelocityEvent event) {
         EntityArrow arrow = event.getArrow();
         if (!(arrow.shootingEntity instanceof EntityPlayer)) return;
         EntityPlayer shooter = (EntityPlayer) arrow.shootingEntity;
-        if (venom.remainingTicks(shooter.getUniqueID()) > 0) return;
+        if (venom.isImmune(shooter)) return;
         if (shooter == mc.thePlayer) {
             if (!showSelf.get() || sinceRelease >= 10) return;
         } else if (!shooter.isSneaking() || !PitUtils.hasEnchantment(shooter, PitEnchantmentType.B_TELEBOW)) return;
@@ -194,8 +198,9 @@ public final class TelebowEsp implements Module {
     }
 
     private void particle(ParticleSpawnEvent event) {
+        if (pending.isEmpty()) return;
         EntityFX particle = event.getParticle();
-        if (pending.isEmpty() || !(particle instanceof EntitySpellParticleFX) || particle.getAlpha() != 1
+        if (!(particle instanceof EntitySpellParticleFX) || particle.getAlpha() != 1
                 || particle.getRedColorF() < 1 && particle.getGreenColorF() < 1 && particle.getBlueColorF() < 1) return;
         pending.entrySet().removeIf(entry -> {
             if (entry.getKey().getDistanceSqToEntity(particle) > 20) return false;
@@ -227,36 +232,40 @@ public final class TelebowEsp implements Module {
         if (shots.isEmpty()) return;
         if (showTrajectory.get()) {
             WorldRenderUtils.beginOverlay();
-            try {
-                GL11.glLineWidth((float) lineWidth.get());
-                Tessellator tess = Tessellator.getInstance();
-                WorldRenderer buffer = tess.getWorldRenderer();
-                buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-                shots.forEach((arrow, path) -> {
-                    if (landed(arrow)) return;
-                    int color = color(arrow, false);
-                    for (int i = 1; i < path.size(); i++) {
-                        vertex(buffer, path.get(i - 1), color);
-                        vertex(buffer, path.get(i), color);
-                    }
-                });
-                tess.draw();
-            } finally {
-                GL11.glLineWidth(1);
-                WorldRenderUtils.endOverlay();
+            GL11.glLineWidth((float) lineWidth.get());
+            Tessellator tess = Tessellator.getInstance();
+            WorldRenderer buffer = tess.getWorldRenderer();
+            buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+            for (Map.Entry<EntityArrow, List<Vec3>> entry : shots.entrySet()) {
+                int color = color(entry.getKey(), false);
+                List<Vec3> path = entry.getValue();
+                for (int i = 1; i < path.size(); i++) {
+                    vertex(buffer, path.get(i - 1), color);
+                    vertex(buffer, path.get(i), color);
+                }
             }
+            tess.draw();
+            WorldRenderUtils.endOverlay();
         }
-        shots.forEach((arrow, path) -> {
+        if (!showPillars.get() && !showName.get()) return;
+        for (Map.Entry<EntityArrow, List<Vec3>> entry : shots.entrySet()) {
+            List<Vec3> path = entry.getValue();
             Vec3 end = path.get(path.size() - 1);
             double x = end.xCoord, y = end.yCoord, z = end.zCoord;
             if (showPillars.get()) WorldRenderUtils.fill(new AxisAlignedBB(x - 0.25, y, z - 0.25,
-                    x + 0.25, y + 1000, z + 0.25), color(arrow, true));
-            if (showName.get()) {
-                float scale = (float) (nameScale.get() * mc.getRenderViewEntity().getDistance(x, y + 0.5, z) / 16);
-                WorldRenderUtils.label(HypixelUtils.tabName(arrow.shootingEntity.getName()), x, y + 0.5, z,
-                        scale * 0.02666667f, 0, false, 0);
-                GlStateManager.disableLighting();
-            }
-        });
+                    x + 0.25, y + 1000, z + 0.25), color(entry.getKey(), true));
+            if (showName.get()) drawName(entry.getKey(), end);
+        }
+    }
+
+    private void drawName(EntityArrow arrow, Vec3 end) {
+        RenderManager view = mc.getRenderManager();
+        double dx = end.xCoord - view.viewerPosX;
+        double dy = end.yCoord + 0.5 - view.viewerPosY;
+        double dz = end.zCoord - view.viewerPosZ;
+        float scale = (float) (0.02666667F * nameScale.get() * Math.sqrt(dx * dx + dy * dy + dz * dz) / 16);
+        WorldRenderUtils.label(HypixelUtils.tabName(arrow.shootingEntity.getName()),
+                end.xCoord, end.yCoord + 0.5, end.zCoord, scale, 0, false, 0);
+        GlStateManager.disableLighting();
     }
 }

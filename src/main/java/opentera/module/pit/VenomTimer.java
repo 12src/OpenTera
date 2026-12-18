@@ -3,6 +3,7 @@ package opentera.module.pit;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -13,7 +14,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.network.play.server.S0BPacketAnimation;
 import net.minecraft.network.play.server.S19PacketEntityStatus;
@@ -108,7 +108,9 @@ public final class VenomTimer implements Module {
             if (!event.isCancelled()) attacks.put(event.getTarget().getUniqueID(), tick);
         });
         ModuleUtils.events().register(this, ClientTickStartEvent.class, event -> update());
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, event -> receive(event.getPacket()));
+        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onAnimation);
+        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onStatus);
+        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onChat);
     }
 
     public int remainingTicks(UUID id) {
@@ -138,32 +140,37 @@ public final class VenomTimer implements Module {
         return local == null ? 0 : Math.max(0, HIT_WINDOW - (tick - local.getHitTick()));
     }
 
-    private void receive(Packet<?> packet) {
-        if (packet instanceof S02PacketChat) {
-            String name = PitUtils.healthBarName((S02PacketChat) packet);
-            if (name != null) confirmations.add(name);
-        } else if (trackOthers.get() && packet instanceof S0BPacketAnimation) {
-            S0BPacketAnimation animation = (S0BPacketAnimation) packet;
-            if (animation.getAnimationType() != 0) return;
-            lastSwing = animation.getEntityID();
-            swings.add(lastSwing);
-        } else if (trackOthers.get() && packet instanceof S19PacketEntityStatus) {
-            S19PacketEntityStatus status = (S19PacketEntityStatus) packet;
-            if (status.getOpCode() != 2) return;
-            hurts.add(new VenomHurt(status, lastSwing));
-            lastSwing = -1;
-        }
+    private void onAnimation(PacketReceiveEvent event) {
+        if (!trackOthers.get() || !(event.getPacket() instanceof S0BPacketAnimation)) return;
+        S0BPacketAnimation animation = (S0BPacketAnimation) event.getPacket();
+        if (animation.getAnimationType() != 0) return;
+        swings.add(animation.getEntityID());
+        lastSwing = animation.getEntityID();
+    }
+
+    private void onStatus(PacketReceiveEvent event) {
+        if (!trackOthers.get() || !(event.getPacket() instanceof S19PacketEntityStatus)) return;
+        S19PacketEntityStatus status = (S19PacketEntityStatus) event.getPacket();
+        if (status.getOpCode() != 2) return;
+        hurts.add(new VenomHurt(status, lastSwing));
+        lastSwing = -1;
+    }
+
+    private void onChat(PacketReceiveEvent event) {
+        if (!(event.getPacket() instanceof S02PacketChat)) return;
+        String name = PitUtils.healthBarName((S02PacketChat) event.getPacket());
+        if (name != null) confirmations.add(name);
     }
 
     private static double aimError(VenomTrack victim, VenomTrack attacker) {
         double best = Double.MAX_VALUE;
         for (VenomRay ray : attacker.getRays()) {
             Vec3 eye = ray.getStart();
-            Vec3 look = ray.getEnd().subtract(eye).normalize();
+            Vec3 look = eye.subtractReverse(ray.getEnd()).normalize();
             for (AxisAlignedBB box : victim.getBoxes()) {
                 if (!box.isVecInside(eye) && box.calculateIntercept(eye, ray.getEnd()) == null) continue;
                 Vec3 center = new Vec3((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2);
-                best = Math.min(best, 1 - look.dotProduct(center.subtract(eye).normalize()));
+                best = Math.min(best, 1 - look.dotProduct(eye.subtractReverse(center).normalize()));
             }
         }
         return best;
@@ -176,34 +183,32 @@ public final class VenomTimer implements Module {
         int bestRank = -1;
         double bestAim = Double.MAX_VALUE;
         for (EntityOtherPlayerMP player : players) {
-            if (player == victim || player.getDistanceSqToEntity(victim) > 64) continue;
+            if (player == victim) continue;
             VenomTrack source = tracks.get(player.getUniqueID());
-            if (source == null) continue;
+            if (source == null || player.getDistanceSqToEntity(victim) > 64) continue;
             boolean paired = player.getEntityId() == swing;
-            int age = tick - source.getSwingTick();
-            if (!paired && (age == 0 || age > 4)) continue;
+            if (!paired && (source.getSwingTick() == tick || tick - source.getSwingTick() > 4)) continue;
             boolean sprintEnded = source.getSprintTick() == tick;
             double error = aimError(target, source);
             if (!sprintEnded && !paired && error == Double.MAX_VALUE) continue;
             int rank = (sprintEnded ? 2 : 0) + (paired ? 1 : 0);
-            if (rank > bestRank || (rank == bestRank && error < bestAim)) {
-                best = player;
-                bestRank = rank;
-                bestAim = error;
-            }
+            if (rank < bestRank || (rank == bestRank && error >= bestAim)) continue;
+            best = player;
+            bestRank = rank;
+            bestAim = error;
         }
         return best;
     }
 
-    private boolean immune(EntityPlayer player) {
+    public boolean isImmune(EntityPlayer player) {
         if (PitUtils.hasEnchantment(player, PitEnchantmentType.P_SOMBER)) return true;
-        return player == Minecraft.getMinecraft().thePlayer ? player.isPotionActive(Potion.poison)
+        return player == Minecraft.getMinecraft().thePlayer ? player.getActivePotionEffect(Potion.poison) != null
                 : remainingTicks(player.getUniqueID()) > 0;
     }
 
     private void hit(EntityPlayer source, EntityPlayer victim) {
         if (source == null || !PitUtils.hasEnchantment(source, PitEnchantmentType.P_COMBO_VENOM)
-                || immune(source) || (immune(victim) && !PitUtils.wearsArmageddon(source))) return;
+                || isImmune(source) || (isImmune(victim) && !PitUtils.wearsArmageddon(source))) return;
         UUID id = source.getUniqueID();
         VenomTrack combo = track(id);
         combo.setHits(combo.recentHits(tick) + 1);
@@ -230,19 +235,20 @@ public final class VenomTimer implements Module {
 
     private void sample(EntityPlayer player) {
         VenomTrack history = track(player.getUniqueID());
-        if (history.isSprinting() && !player.isSprinting()) history.setSprintTick(tick);
-        history.setSprinting(player.isSprinting());
         Vec3 eye = player.getPositionVector().addVector(0, player.getEyeHeight(), 0);
         Vec3 look = player.getLookVec();
+        if (history.isSprinting() && !player.isSprinting()) history.setSprintTick(tick);
+        history.setSprinting(player.isSprinting());
         history.getBoxes().addLast(player.getEntityBoundingBox().expand(0.3, 0.3, 0.3));
         history.getRays().addLast(new VenomRay(eye, eye.addVector(3 * look.xCoord, 3 * look.yCoord, 3 * look.zCoord)));
         while (history.getBoxes().size() > 5) {
-            history.getBoxes().removeFirst();
-            history.getRays().removeFirst();
+            history.getBoxes().pollFirst();
+            history.getRays().pollFirst();
         }
     }
 
-    private void drain(Minecraft mc, List<EntityOtherPlayerMP> players) {
+    private void drain(Minecraft mc) {
+        List<EntityOtherPlayerMP> players = HypixelUtils.players();
         Set<UUID> present = new HashSet<>();
         for (EntityPlayer player : players) present.add(player.getUniqueID());
         present.add(mc.thePlayer.getUniqueID());
@@ -257,7 +263,7 @@ public final class VenomTimer implements Module {
         String name;
         while ((name = confirmations.poll()) != null) {
             for (EntityPlayer player : players) {
-                if (!name.equals(player.getName())) continue;
+                if (!player.getName().equals(name)) continue;
                 UUID id = player.getUniqueID();
                 confirmed.add(id);
                 if (attacks.containsKey(id)) {
@@ -295,25 +301,25 @@ public final class VenomTimer implements Module {
             swings.clear();
             hurts.clear();
             confirmations.clear();
-            lastSwing = -1;
-            lastVictim = lastAttacker = null;
-            poisonTicks = 0;
             return;
         }
         tick++;
-        timers.entrySet().removeIf(entry -> {
+        Iterator<Map.Entry<UUID, Integer>> entries = timers.entrySet().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<UUID, Integer> entry = entries.next();
             EntityPlayer player = mc.theWorld.getPlayerEntityByUUID(entry.getKey());
-            return entry.getValue() <= 0 || player == null || PitUtils.inSpawn(player);
-        });
-        timers.replaceAll((id, time) -> time - 1);
+            if (entry.getValue() <= 0 || player == null || PitUtils.inSpawn(player)) entries.remove();
+            else entry.setValue(entry.getValue() - 1);
+        }
         attackers.retainAll(timers.keySet());
-        List<EntityOtherPlayerMP> players = HypixelUtils.players();
-        drain(mc, players);
+        drain(mc);
         PotionEffect poison = mc.thePlayer.getActivePotionEffect(Potion.poison);
         int duration = poison == null ? 0 : poison.getDuration();
-        boolean applied = duration > poisonTicks;
+        if (duration > poisonTicks) attributePoison(mc, duration);
         poisonTicks = duration;
-        if (!applied) return;
+    }
+
+    private void attributePoison(Minecraft mc, int duration) {
         if (duration > VICTIM_TICKS) {
             if (lastVictim != null && tick - victimTick <= 4) {
                 timers.put(lastVictim, VICTIM_TICKS);
@@ -324,7 +330,8 @@ public final class VenomTimer implements Module {
             EntityPlayer source = lastAttacker != null && tick - attackerTick <= 4
                     ? mc.theWorld.getPlayerEntityByUUID(lastAttacker) : null;
             if (source == null || !PitUtils.hasEnchantment(source, PitEnchantmentType.P_COMBO_VENOM)) {
-                source = players.stream().filter(player -> PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM))
+                source = HypixelUtils.players().stream()
+                        .filter(player -> PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM))
                         .min(Comparator.comparingDouble(mc.thePlayer::getDistanceSqToEntity)).orElse(null);
             }
             if (source == null) return;

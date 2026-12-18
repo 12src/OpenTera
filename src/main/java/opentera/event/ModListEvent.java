@@ -1,7 +1,6 @@
 package opentera.event;
 
 import java.util.Map;
-import java.util.Objects;
 
 public class ModListEvent {
     private final Map<String, String> mods;
@@ -23,8 +22,10 @@ public class ModListEvent {
         if (this == other) return true;
         if (!(other instanceof ModListEvent)) return false;
         ModListEvent that = (ModListEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getMods(), that.getMods());
+        if (!that.canEqual(this)) return false;
+        Map<String, String> mods = getMods();
+        Map<String, String> otherMods = that.getMods();
+        return mods == null ? otherMods == null : mods.equals(otherMods);
     }
 
     @Override
