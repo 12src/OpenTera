@@ -125,6 +125,8 @@ tasks.shadowJar {
     configurations = listOf(shaded)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 
+    from(rootProject.file("LICENSE"))
+    exclude("LICENSE.txt")
     exclude("META-INF/*.DSA", "META-INF/*.RSA", "META-INF/*.SF")
     // These belong to the annotation processor, never to the runtime jar.
     exclude(
