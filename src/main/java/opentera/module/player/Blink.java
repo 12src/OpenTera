@@ -1,0 +1,95 @@
+package opentera.module.player;
+
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.network.NetHandlerPlayClient;
+import net.minecraft.network.Packet;
+import opentera.config.BooleanOption;
+import opentera.config.IntOption;
+import opentera.config.ModuleConfig;
+import opentera.config.ModuleConfigGroup;
+import opentera.event.ClientTickEndEvent;
+import opentera.event.PacketReceiveEvent;
+import opentera.event.PacketSendEvent;
+import opentera.mixin.AccessorNetworkManager;
+import opentera.module.Category;
+import opentera.module.Module;
+import opentera.util.ModuleUtils;
+
+public class Blink implements Module {
+    private final Queue<Packet<?>> outgoing = new ConcurrentLinkedQueue<>();
+    private final Queue<Packet<?>> incoming = new ConcurrentLinkedQueue<>();
+    private IntOption limit;
+    private BooleanOption holdIncoming;
+    private int ticks;
+
+    @Override
+    public String getName() {
+        return "Blink";
+    }
+
+    @Override
+    public Category getCategory() {
+        return Category.PLAYER;
+    }
+
+    @Override
+    public String getDescription() {
+        return "Allows you to move around without sending packets to the server, making you appear to be standing still";
+    }
+
+    @Override
+    public void init(ModuleConfig config) {
+        ModuleConfigGroup general = config.getOrCreateGroup("General");
+        limit = general.addInt("Limit", 17, 1, 17, "t",
+                "Turns off and sends the held packets after this many ticks");
+        holdIncoming = general.addBoolean("Hold Incoming", true,
+                "Also holds back what the server sends until the module turns off");
+        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+    }
+
+    public void onEnable() {
+        ticks = 0;
+        ModuleUtils.events().register(this, PacketSendEvent.class, -3, this::onSend);
+        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onReceive);
+        ModuleUtils.events().register(this, ClientTickEndEvent.class, this::onTick);
+    }
+
+    public void onDisable() {
+        ModuleUtils.events().unregister(this);
+        NetHandlerPlayClient handler = Minecraft.getMinecraft().getNetHandler();
+        if (handler == null || !handler.getNetworkManager().isChannelOpen()) {
+            outgoing.clear();
+            incoming.clear();
+            return;
+        }
+        AccessorNetworkManager network = (AccessorNetworkManager) handler.getNetworkManager();
+        Packet<?> packet;
+        while ((packet = outgoing.poll()) != null) network.dispatchPacket(packet, null);
+        while ((packet = incoming.poll()) != null) replay(packet, handler);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void replay(Packet<?> packet, NetHandlerPlayClient handler) {
+        ((Packet<NetHandlerPlayClient>) packet).processPacket(handler);
+    }
+
+    public void onSend(PacketSendEvent event) {
+        if (event.isCancelled()) return;
+        outgoing.add(event.getPacket());
+        event.setCancelled(true);
+    }
+
+    public void onReceive(PacketReceiveEvent event) {
+        if (event.isCancelled() || !holdIncoming.get()) return;
+        incoming.add(event.getPacket());
+        event.setCancelled(true);
+    }
+
+    public void onTick(ClientTickEndEvent event) {
+        if (Minecraft.getMinecraft().thePlayer == null || ++ticks >= limit.get()) {
+            ModuleUtils.enabled(this).set(false);
+        }
+    }
+}
