@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
+import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
@@ -30,11 +31,13 @@ import opentera.module.ProfileList;
 import opentera.module.combat.Focus;
 import opentera.module.pit.PinTimer;
 import opentera.module.pit.VenomTimer;
+import opentera.pit.PitItemType;
 import opentera.pit.PitMysticItem;
 import opentera.util.GuiUtils;
 import opentera.util.HypixelUtils;
 import opentera.util.ModuleUtils;
 import opentera.util.WorldRenderUtils;
+import org.lwjgl.opengl.GL11;
 
 public final class Nametag implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -143,8 +146,8 @@ public final class Nametag implements Module {
 
     private void disable() {
         ModuleUtils.events().unregister(this);
-        seen.clear();
         labels.clear();
+        seen.clear();
     }
 
     private int border(Entity entity) {
@@ -161,7 +164,7 @@ public final class Nametag implements Module {
         StringBuilder info = new StringBuilder();
         if (showHealth.get()) {
             float hp = player.getHealth() + player.getAbsorptionAmount();
-            info.append(hp <= 6 ? " §c" : hp <= 12 ? " §e" : " §a")
+            info.append(hp < 6 ? " §c" : hp < 12 ? " §e" : " §a")
                     .append(String.format(Locale.ROOT, "%.1f", halveHealth.get() ? hp / 2 : hp));
         }
         int poison = venom.remainingTicks(player.getUniqueID());
@@ -173,61 +176,71 @@ public final class Nametag implements Module {
     }
 
     private void range(RenderNameEvent event) {
-        if (!(event.getEntity() instanceof EntityPlayer)) return;
-        if (event.getEntity() instanceof EntityOtherPlayerMP) event.setSneaking(false);
-        if (alwaysInFront.get()) {
-            event.setInvisible(false);
+        if (event.getEntity() instanceof EntityOtherPlayerMP) event.setInvisible(false);
+        if (alwaysInFront.get() && event.getEntity() instanceof EntityPlayer) {
+            event.setSneaking(false);
             event.setRange(4096);
         }
     }
 
+    private static double distanceSquared(double x, double y, double z) {
+        return x * x + y * y + z * z;
+    }
+
     private float size(Entity entity, double x, double y, double z) {
-        double distance = Math.sqrt(x * x + (y + entity.height + 0.5) * (y + entity.height + 0.5) + z * z);
-        return (float) (GuiUtils.clamp(distance * scale.get() / 8, minScale.get(), maxScale.get()) * 0.02666667);
+        double distance = Math.sqrt(distanceSquared(x, y + entity.height + 0.5, z));
+        double factor = GuiUtils.clamp(scale.get() * 8 / distance, minScale.get(), maxScale.get());
+        return (float) (0.02666667F * factor * distance / 8);
     }
 
     private void label(RenderLabelEvent event) {
-        if (!(event.getEntity() instanceof EntityPlayer) || event.isCancelled()) return;
         Entity entity = event.getEntity();
+        if (!(entity instanceof EntityPlayer)) return;
         event.setCancelled(true);
-        if (focus.isInvisible(entity.getUniqueID())) return;
         seen.add(entity);
         double x = event.getX(), y = event.getY(), z = event.getZ();
-        NametagLabel label = new NametagLabel(entity, event.getText(), x, y, z, size(entity, x, y, z));
-        if (alwaysInFront.get()) labels.add(label);
-        else if (x * x + y * y + z * z <= event.getMaxDistance() * event.getMaxDistance()) draw(label);
+        float scale = size(entity, x, y, z);
+        if (alwaysInFront.get()) {
+            labels.add(new NametagLabel(entity, event.getText(), x, y, z, scale));
+            return;
+        }
+        double max = event.getMaxDistance();
+        if (distanceSquared(x, y, z) > max * max) return;
+        draw(entity, event.getText(), x, y, z, scale, 0, 0, true, border(entity));
     }
 
-    private void draw(NametagLabel label) {
-        Entity entity = label.getEntity();
+    private void draw(Entity entity, String text, double x, double y, double z, float scale,
+                      float worldOffset, float screenOffset, boolean depthTest, int border) {
         RenderManager view = mc.getRenderManager();
-        WorldRenderUtils.label(label.getText(), label.getX() + view.viewerPosX,
-                label.getY() + entity.height + 0.5 + view.viewerPosY, label.getZ() + view.viewerPosZ,
-                label.getScale(), 0, !alwaysInFront.get(), border(entity));
+        WorldRenderUtils.label(text, x + view.viewerPosX, y + entity.height + 0.5 + worldOffset + view.viewerPosY,
+                z + view.viewerPosZ, scale, screenOffset, depthTest, border);
     }
 
     private void add(EntityPlayer player, float partial) {
-        Vec3 pos = WorldRenderUtils.position(player, partial);
         RenderManager view = mc.getRenderManager();
+        Vec3 pos = WorldRenderUtils.position(player, partial);
         double x = pos.xCoord - view.viewerPosX, y = pos.yCoord - view.viewerPosY, z = pos.zCoord - view.viewerPosZ;
         labels.add(new NametagLabel(player, player.getDisplayName().getFormattedText(), x, y, z, size(player, x, y, z)));
     }
 
     private void mystics(EntityOtherPlayerMP player, float partial) {
-        Vec3 pos = WorldRenderUtils.position(player, partial);
+        PitMysticItem pants = PitMysticItem.fromItemStack(player.getEquipmentInSlot(PitItemType.PANTS.getArmorSlot()));
+        PitMysticItem sword = PitMysticItem.fromItemStack(player.getEquipmentInSlot(PitItemType.SWORD.getArmorSlot()));
+        String[] lines = {
+                pants == null ? "" : pants.getMysticOverview(showWeakEnchantments.get(), true),
+                sword == null ? "" : sword.getMysticOverview(showWeakEnchantments.get(), true)
+        };
         RenderManager view = mc.getRenderManager();
+        Vec3 pos = WorldRenderUtils.position(player, partial);
         double x = pos.xCoord - view.viewerPosX, y = pos.yCoord - view.viewerPosY, z = pos.zCoord - view.viewerPosZ;
-        if (!alwaysInFront.get() && x * x + y * y + z * z > 4096) return;
+        if (!alwaysInFront.get() && distanceSquared(x, y, z) > 4096) return;
         float size = size(player, x, y, z);
         float relativeSize = size / 0.02666667f;
-        float offset = (float) mysticOffset.get() * relativeSize;
-        for (int slot : new int[]{2, 0}) {
-            PitMysticItem item = PitMysticItem.fromItemStack(player.getEquipmentInSlot(slot));
-            if (item == null) continue;
-            String line = item.getMysticOverview(showWeakEnchantments.get(), true);
+        float offset = (float) (mysticOffset.get() * relativeSize);
+        for (String line : lines) {
             if (line.isEmpty()) continue;
-            WorldRenderUtils.label(line, pos.xCoord, pos.yCoord + player.height + 0.5 + (preventOverlap.get() ? 0 : offset),
-                    pos.zCoord, size, preventOverlap.get() ? offset : 0, !alwaysInFront.get(), 0);
+            draw(player, line, x, y, z, size, preventOverlap.get() ? 0 : offset,
+                    preventOverlap.get() ? offset : 0, !alwaysInFront.get(), 0);
             offset += 0.25f * relativeSize;
         }
     }
@@ -237,15 +250,27 @@ public final class Nametag implements Module {
         if (showSelf.get() && mc.gameSettings.thirdPersonView != 0 && mc.getRenderViewEntity() == mc.thePlayer) {
             add(mc.thePlayer, partial);
         }
-        for (EntityOtherPlayerMP player : HypixelUtils.players()) {
-            if (focus.isInvisible(player.getUniqueID())) continue;
-            if (alwaysInFront.get() && !seen.contains(player)) add(player, partial);
-            if (showMystics.get()) mystics(player, partial);
+        if (alwaysInFront.get()) {
+            for (EntityOtherPlayerMP player : HypixelUtils.players()) {
+                if (!seen.contains(player) && !focus.isInvisible(player.getUniqueID())) add(player, partial);
+            }
         }
         seen.clear();
-        labels.sort(Comparator.comparingDouble(label -> -(label.getX() * label.getX()
-                + label.getY() * label.getY() + label.getZ() * label.getZ())));
-        labels.forEach(this::draw);
+        if (labels.isEmpty() && !showMystics.get()) return;
+        GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1f);
+        if (showMystics.get()) {
+            for (EntityOtherPlayerMP player : HypixelUtils.players()) {
+                if (!focus.isInvisible(player.getUniqueID())) mystics(player, partial);
+            }
+        }
+        Vec3 camera = ActiveRenderInfo.getPosition();
+        labels.sort(Comparator.comparingDouble(label -> -distanceSquared(label.getX() - camera.xCoord,
+                label.getY() - camera.yCoord, label.getZ() - camera.zCoord)));
+        for (NametagLabel label : labels) {
+            Entity entity = label.getEntity();
+            draw(entity, label.getText(), label.getX(), label.getY(), label.getZ(), label.getScale(),
+                    0, 0, !alwaysInFront.get(), border(entity));
+        }
         labels.clear();
         GlStateManager.disableLighting();
     }

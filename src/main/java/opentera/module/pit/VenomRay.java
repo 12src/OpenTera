@@ -1,6 +1,5 @@
 package opentera.module.pit;
 
-import java.util.Objects;
 import net.minecraft.util.Vec3;
 
 public class VenomRay {
@@ -25,9 +24,13 @@ public class VenomRay {
         if (this == other) return true;
         if (!(other instanceof VenomRay)) return false;
         VenomRay that = (VenomRay) other;
-        return that.canEqual(this)
-                && Objects.equals(getStart(), that.getStart())
-                && Objects.equals(getEnd(), that.getEnd());
+        if (!that.canEqual(this)) return false;
+        Vec3 start = getStart();
+        Vec3 otherStart = that.getStart();
+        if (start == null ? otherStart != null : !start.equals(otherStart)) return false;
+        Vec3 end = getEnd();
+        Vec3 otherEnd = that.getEnd();
+        return end == null ? otherEnd == null : end.equals(otherEnd);
     }
 
     public boolean canEqual(Object other) {
@@ -36,10 +39,10 @@ public class VenomRay {
 
     @Override
     public int hashCode() {
-        int result = 1;
-        result = result * 59 + (getStart() == null ? 43 : getStart().hashCode());
-        result = result * 59 + (getEnd() == null ? 43 : getEnd().hashCode());
-        return result;
+        Vec3 start = getStart();
+        int result = 59 + (start == null ? 43 : start.hashCode());
+        Vec3 end = getEnd();
+        return result * 59 + (end == null ? 43 : end.hashCode());
     }
 
     @Override

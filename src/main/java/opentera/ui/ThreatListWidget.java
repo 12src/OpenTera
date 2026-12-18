@@ -1,7 +1,7 @@
 package opentera.ui;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -9,21 +9,21 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import opentera.config.BooleanOption;
+import opentera.font.TeraFont;
 import opentera.module.pit.ThreatListHud;
 import opentera.util.GuiUtils;
 import opentera.util.HypixelUtils;
+import opentera.util.PitUtils;
 
 public final class ThreatListWidget extends Widget {
+    private static final int DISTANCE = 4;
+    private static final int DIRECTION = 5;
     private final ThreatListHud hud;
     private final int group;
     private final String id;
-    private final float[] widths = new float[7];
-    private final List<ThreatListRow> rows = new ArrayList<>();
+    private List<ThreatListRow> rows = Collections.emptyList();
     private List<NetworkPlayerInfo> entries;
     private static final String EMPTY = "There are no threats.";
-    private String title;
-    private boolean editing;
-    private float width;
 
     public ThreatListWidget(ThreatListHud hud, int group, String id, BooleanOption vanilla) {
         super(vanilla, 12);
@@ -37,74 +37,114 @@ public final class ThreatListWidget extends Widget {
         return id;
     }
 
-    private void measure() {
+    private List<ThreatListRow> rows() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer == null) return Collections.emptyList();
         List<NetworkPlayerInfo> next = hud.rows(group);
-        boolean editor = Minecraft.getMinecraft().currentScreen instanceof WidgetEditScreen;
-        if (next == entries && editor == editing) return;
-        editing = editor;
+        if (next == entries) return rows;
         entries = next;
-        rows.clear();
-        Arrays.fill(widths, 0);
-        title = hud.title(group);
-        if (!title.isEmpty()) title += " §7(" + entries.size() + ")";
-        width = title.isEmpty() ? 0 : font().width(title);
+        rows = new ArrayList<>();
         Map<UUID, EntityOtherPlayerMP> players = HypixelUtils.playersById();
-        if (entries.isEmpty()) {
-            width = editing ? Math.max(width, font().width(EMPTY)) : 0;
-            return;
-        }
         for (NetworkPlayerInfo info : entries) {
             EntityOtherPlayerMP player = players.get(info.getGameProfile().getId());
-            float distance = player == null ? 54 : Minecraft.getMinecraft().getRenderViewEntity().getDistanceToEntity(player);
             String[] cells = hud.columns(info, player);
-            rows.add(new ThreatListRow(cells, GuiUtils.redToGreen(distance / 54)));
-            for (int i = 0; i < cells.length; i++) widths[i] = Math.max(widths[i], font().width(cells[i]));
+            double distance = player == null ? 54 : player.getDistanceToEntity(mc.getRenderViewEntity());
+            rows.add(new ThreatListRow(cells, GuiUtils.redToGreen((float) (distance / 54))));
         }
+        return rows;
+    }
+
+    private float[] widths(List<ThreatListRow> rows) {
+        float[] widths = new float[7];
+        TeraFont font = font();
+        float directionWidth = 0;
+        for (String symbol : PitUtils.DIRECTIONS) directionWidth = Math.max(directionWidth, font.width(symbol));
         for (ThreatListRow row : rows) {
-            float total = 0;
             for (int i = 0; i < widths.length; i++) {
-                float cell = hud.aligned() ? widths[i] : font().width(row.columns()[i]);
-                if (cell > 0) total += cell + 12;
+                String text = row.columns()[i];
+                widths[i] = i == DIRECTION && !text.isEmpty()
+                        ? directionWidth : Math.max(widths[i], font.width(text));
             }
-            width = Math.max(width, total - 12);
         }
+        return widths;
+    }
+
+    private static float totalWidth(float[] widths) {
+        float total = 0;
+        for (float width : widths) {
+            if (width <= 0) continue;
+            if (total > 0) total += 12;
+            total += width;
+        }
+        return total;
+    }
+
+    private static boolean hidden(List<ThreatListRow> rows) {
+        return rows.isEmpty() && !(Minecraft.getMinecraft().currentScreen instanceof WidgetEditScreen);
+    }
+
+    private String title(List<ThreatListRow> rows) {
+        String title = hud.title(group);
+        return title.isEmpty() ? "" : title + " §7(" + rows.size() + ")";
     }
 
     @Override
     public float width() {
-        measure();
-        return width == 0 ? 0 : width + 22;
+        List<ThreatListRow> rows = rows();
+        if (hidden(rows)) return 0;
+        float width;
+        if (rows.isEmpty()) {
+            width = font().width(EMPTY);
+        } else if (hud.aligned()) {
+            width = totalWidth(widths(rows));
+        } else {
+            width = 0;
+            for (ThreatListRow row : rows) {
+                width = Math.max(width, totalWidth(widths(Collections.singletonList(row))));
+            }
+        }
+        String title = title(rows);
+        if (!title.isEmpty()) width = Math.max(width, font().width(title));
+        return 22 + width;
     }
 
     @Override
     public float height() {
-        measure();
-        if (width == 0) return 0;
-        int count = Math.max(1, rows.size()) + (title.isEmpty() ? 0 : 1);
-        return count == 0 ? 0 : 18 + count * (font().height() + 4);
+        List<ThreatListRow> rows = rows();
+        if (hidden(rows)) return 0;
+        int count = Math.max(1, rows.size()) + (hud.title(group).isEmpty() ? 0 : 1);
+        return 22 + count * font().height() + (count - 1) * 4;
     }
 
     @Override
     public void draw(float x, float y) {
-        measure();
-        if (width == 0) return;
+        List<ThreatListRow> rows = rows();
+        if (hidden(rows)) return;
         panel(x, y, width(), height());
+        TeraFont font = font();
         y += 11;
+        String title = title(rows);
         if (!title.isEmpty()) {
-            font().draw(title, x + 11, y, Theme.TEXT);
-            y += font().height() + 4;
+            font.draw(title, x + 11, y, Theme.TEXT);
+            y += font.height() + 4;
         }
-        if (rows.isEmpty()) font().draw(EMPTY, x + 11, y, 0x61FFFFFF);
+        if (rows.isEmpty()) {
+            font.draw(EMPTY, x + 11, y, Theme.COUNT);
+            return;
+        }
+        float[] shared = hud.aligned() ? widths(rows) : null;
         for (ThreatListRow row : rows) {
+            float[] widths = shared == null ? widths(Collections.singletonList(row)) : shared;
             float cursor = x + 11;
             for (int i = 0; i < widths.length; i++) {
                 String text = row.columns()[i];
-                float cell = hud.aligned() ? widths[i] : font().width(text);
-                if (cell == 0) continue;
-                font().draw(text, cursor, y, i == 4 ? row.distanceColor() : i == 6 ? Theme.COUNT : Theme.TEXT);
+                float cell = widths[i];
+                if (cell <= 0) continue;
+                float left = i == DISTANCE ? cursor + cell - font.width(text) : cursor;
+                font.draw(text, left, y, i == DISTANCE ? row.distanceColor() : Theme.TEXT);
                 cursor += cell + 12;
             }
-            y += font().height() + 4;
+            y += font.height() + 4;
         }
     }
 }

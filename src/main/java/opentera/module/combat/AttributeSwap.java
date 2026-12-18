@@ -108,7 +108,8 @@ public class AttributeSwap implements Module {
         boolean swapped = swapTick && active();
         if (swapped) {
             event.setStack(mc.thePlayer.inventory.mainInventory[swapSlot.get() - 1]);
-        } else if (wasSwapped) {
+        }
+        if (swapped || wasSwapped) {
             ((AccessorItemRenderer) mc.getItemRenderer()).setItemToRender(event.getStack());
         }
         wasSwapped = swapped;

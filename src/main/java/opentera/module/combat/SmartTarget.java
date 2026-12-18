@@ -1,5 +1,6 @@
 package opentera.module.combat;
 
+import java.util.Comparator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.EntityLivingBase;
@@ -69,7 +70,7 @@ public final class SmartTarget implements Module {
     private void attack(AttackEntityEvent event) {
         if (event.isCancelled() || aura.isAttacking()) return;
         EntityPlayerSP player = mc.thePlayer;
-        Vec3 eyes = player.getPositionEyes(1);
+        Vec3 eyes = player.getPositionVector().addVector(0, player.getEyeHeight(), 0);
         Vec3 delta = player.getLookVec();
         double reach = mc.playerController.getBlockReachDistance();
         double x = delta.xCoord * reach, y = delta.yCoord * reach, z = delta.zCoord * reach;
@@ -77,26 +78,26 @@ public final class SmartTarget implements Module {
         AxisAlignedBB area = player.getEntityBoundingBox().addCoord(x, y, z).expand(1, 1, 1);
         int threshold = PitUtils.hasEnchantment(player, PitEnchantmentType.P_MIND_ASSAULT)
                 ? mindAssaultThreshold.get() : healthThreshold.get();
-        EntityLivingBase best = null;
-        double score = Double.NEGATIVE_INFINITY;
-        for (EntityLivingBase target : mc.theWorld.getEntitiesWithinAABB(EntityLivingBase.class, area)) {
-            if (target == player || target instanceof EntityArmorStand || !target.isEntityAlive()
-                    || target.hurtResistantTime > target.maxHurtResistantTime / 2
-                    || truce.preventsAttack(target.getUniqueID()) || focus.isHidden(target.getUniqueID())) continue;
-            AxisAlignedBB box = RotationUtils.hitBox(target);
-            MovingObjectPosition hit = box.calculateIntercept(eyes, end);
-            if (!box.isVecInside(eyes) && hit == null) continue;
-            double distance = box.isVecInside(eyes) ? 0 : eyes.distanceTo(hit.hitVec);
-            if (distance > 3) continue;
-            double value = (target.getHealth() + target.getAbsorptionAmount() <= threshold ? 3 : 0) - distance;
-            if (value > score) {
-                best = target;
-                score = value;
-            }
-        }
+        EntityLivingBase best = mc.theWorld.getEntitiesWithinAABB(EntityLivingBase.class, area).stream()
+                .filter(target -> target != mc.thePlayer && !(target instanceof EntityArmorStand))
+                .filter(EntityLivingBase::canBeCollidedWith)
+                .filter(target -> target.hurtResistantTime <= target.maxHurtResistantTime / 2)
+                .filter(target -> !truce.preventsAttack(target.getUniqueID()) && !focus.isHidden(target.getUniqueID()))
+                .filter(target -> distance(target, eyes, end) < 3)
+                .max(Comparator.comparingDouble(target ->
+                        (target.getHealth() + target.getAbsorptionAmount() < threshold ? 3 : 0)
+                                - distance(target, eyes, end)))
+                .orElse(null);
         if (best == null || best == event.getTarget()) return;
         event.setCancelled(true);
         mc.playerController.attackEntity(player, best);
         if (best.hurtResistantTime <= best.maxHurtResistantTime / 2) best.hurtResistantTime = best.maxHurtResistantTime;
+    }
+
+    private static double distance(EntityLivingBase target, Vec3 eyes, Vec3 end) {
+        AxisAlignedBB box = RotationUtils.hitBox(target);
+        if (box.isVecInside(eyes)) return 0;
+        MovingObjectPosition hit = box.calculateIntercept(eyes, end);
+        return hit == null ? Double.MAX_VALUE : eyes.distanceTo(hit.hitVec);
     }
 }

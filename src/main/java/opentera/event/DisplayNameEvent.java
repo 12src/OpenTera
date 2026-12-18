@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.IChatComponent;
 
@@ -34,9 +33,13 @@ public class DisplayNameEvent {
         if (this == other) return true;
         if (!(other instanceof DisplayNameEvent)) return false;
         DisplayNameEvent that = (DisplayNameEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getPlayer(), that.getPlayer())
-                && Objects.equals(getName(), that.getName());
+        if (!that.canEqual(this)) return false;
+        EntityPlayer player = getPlayer();
+        EntityPlayer otherPlayer = that.getPlayer();
+        if (player == null ? otherPlayer != null : !player.equals(otherPlayer)) return false;
+        IChatComponent name = getName();
+        IChatComponent otherName = that.getName();
+        return name == null ? otherName == null : name.equals(otherName);
     }
 
     @Override

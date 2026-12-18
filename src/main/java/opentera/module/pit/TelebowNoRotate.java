@@ -19,9 +19,9 @@ import opentera.util.RotationUtils;
 public class TelebowNoRotate implements Module {
     private static final int WINDOW = 60;
     private int ticksSinceRelease = WINDOW;
-    private boolean receivedTeleport;
-    private float yaw;
-    private float pitch;
+    private volatile float yaw;
+    private volatile float pitch;
+    private volatile boolean receivedTeleport;
 
     public TelebowNoRotate() {}
 

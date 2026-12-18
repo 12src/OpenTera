@@ -42,6 +42,10 @@ public class ColorPicker {
         if (hsb[1] > 0 && hsb[2] > 0) hue = hsb[0] * 360;
         saturation = hsb[1];
         brightness = hsb[2];
+    }
+
+    private void applyColor(int color) {
+        readColor(color);
         if (option.get() != color) option.set(color);
     }
 
@@ -181,12 +185,12 @@ public class ColorPicker {
         }
         if (!hex.textboxKeyTyped(typedChar, keyCode)) return false;
         int color = ColorOption.parseHex(hex.getText(), Integer.MIN_VALUE);
-        if (color != Integer.MIN_VALUE) readColor(color);
+        if (color != Integer.MIN_VALUE) applyColor(color);
         return true;
     }
 
     public void commit() {
-        readColor(ColorOption.parseHex(hex.getText(), option.get()));
+        applyColor(ColorOption.parseHex(hex.getText(), option.get()));
         hex.setText(ColorOption.toHex(option.get()));
     }
 }

@@ -35,6 +35,7 @@ public final class AutoUse implements Module {
     private static final Pattern STREAK = Pattern.compile("Streak: (\\d{1,6})");
     private final List<AutoUseRule> rules = new ArrayList<>();
     private int tick;
+    private boolean usedThisTick;
     private int originalSlot = -1;
     private int workspace;
     private int remaining;
@@ -71,7 +72,7 @@ public final class AutoUse implements Module {
         AutoUseRule potato = rule(config, "Rage Potato", 20, 5, 20, "§cRage Potato");
         BooleanOption resistance = config.getOrCreateGroup("Rage Potato").addBoolean("Rage Potato Smart Mode", true,
                 "Whether to use a Rage Potato as soon as its resistance has run out");
-        potato.smartUse = count -> resistance.get() && !mc.thePlayer.isPotionActive(Potion.resistance);
+        potato.smartUse = count -> resistance.get() && mc.thePlayer.getActivePotionEffect(Potion.resistance) == null;
         rule(config, "Fractured Soul", 10, 5, 20, "§bFractured Soul");
         rule(config, "AAA-Rated Steak", 10, 5, 200, "§6AAA-Rated Steak");
         rule(config, "Gold Nano-factory", 10, 64, 20, "§6Gold Nano-factory");
@@ -92,6 +93,7 @@ public final class AutoUse implements Module {
         ModuleUtils.events().unregister(this);
         restoreSlot();
         putBack();
+        usedThisTick = false;
     }
 
     private AutoUseRule rule(ModuleConfig config, String name, int health, int stock, int cooldown, String... names) {
@@ -103,41 +105,44 @@ public final class AutoUse implements Module {
     private boolean beforeTenthKill() {
         for (String line : HypixelUtils.scoreboardLines()) {
             Matcher match = STREAK.matcher(EnumChatFormatting.getTextWithoutFormattingCodes(line));
-            if (match.find()) return Integer.parseInt(match.group(1)) % 10 == 9;
+            if (match.find() && Integer.parseInt(match.group(1)) % 10 == 9) return true;
         }
         return false;
     }
 
     private void restoreSlot() {
-        if (originalSlot >= 0 && mc.thePlayer != null) mc.thePlayer.inventory.currentItem = originalSlot;
+        if (originalSlot == -1) return;
+        if (mc.thePlayer != null) mc.thePlayer.inventory.currentItem = originalSlot;
         originalSlot = -1;
     }
 
     private void putBack() {
+        if (pulled == null) return;
         if (displaced != null && mc.thePlayer != null) items.restore(workspace, displaced);
         pulled = null;
         displaced = null;
     }
 
     private void update(ClientTickStartEvent event) {
-        if (mc.thePlayer == null || !HypixelUtils.isInPit()) {
+        usedThisTick = false;
+        if (mc.thePlayer == null) {
             originalSlot = -1;
             pulled = null;
-            displaced = null;
+            return;
+        }
+        if (!HypixelUtils.isInPit()) {
+            pulled = null;
             return;
         }
         tick++;
         if (mc.currentScreen instanceof GuiContainer) return;
         restoreSlot();
-        if (PitUtils.inSpawn(mc.thePlayer)) {
-            putBack();
-            return;
-        }
+        boolean inSpawn = PitUtils.inSpawn(mc.thePlayer);
         if (pulled != null) {
-            if (pulled.find(mc.thePlayer, tick) >= 0) remaining = pullBackDelay.get();
+            if (!inSpawn && pulled.find(mc.thePlayer, tick) >= 0) remaining = pullBackDelay.get();
             else if (remaining-- <= 0) putBack();
         }
-        if (mc.thePlayer.isUsingItem() || ((AccessorPlayerControllerMP) mc.playerController).isHittingBlock()
+        if (inSpawn || mc.thePlayer.isUsingItem() || ((AccessorPlayerControllerMP) mc.playerController).isHittingBlock()
                 || !order.allows(PacketAction.USE)) return;
         for (AutoUseRule rule : rules) {
             int slot = rule.find(mc.thePlayer, tick);
@@ -147,13 +152,14 @@ public final class AutoUse implements Module {
                     workspace = items.workspaceSlot();
                     remaining = pullBackDelay.get();
                     pulled = rule;
-                    displaced = items.equip(workspace, rule::matches);
-                    if (displaced.test(null)) displaced = null;
+                    Predicate<ItemStack> previous = items.equip(workspace, rule::matches);
+                    displaced = previous.test(null) ? null : previous;
                 }
                 continue;
             }
             InventoryPlayer inventory = mc.thePlayer.inventory;
             originalSlot = inventory.currentItem;
+            usedThisTick = true;
             inventory.currentItem = slot;
             if (mc.playerController.sendUseItem(mc.thePlayer, mc.theWorld, inventory.getCurrentItem())) {
                 mc.getItemRenderer().resetEquippedProgress2();
@@ -164,7 +170,7 @@ public final class AutoUse implements Module {
     }
 
     private void input(InputUpdateEndEvent event) {
-        if (originalSlot < 0) return;
+        if (!usedThisTick) return;
         for (KeyBinding key : mc.gameSettings.keyBindsHotbar) ((AccessorKeyBinding) key).setPressTime(0);
     }
 }

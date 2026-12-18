@@ -5,15 +5,19 @@ import net.minecraft.util.BlockPos;
 final class PathNode {
     final BlockPos pos;
     final int cost;
-    final double heuristic;
-    final boolean turned;
-    final double bias;
+    final double distance;
+    final boolean deferred;
+    final double preference;
 
-    PathNode(BlockPos pos, int cost, double heuristic, boolean turned, double bias) {
+    PathNode(BlockPos pos, int cost, double distance, boolean deferred, double preference) {
         this.pos = pos;
         this.cost = cost;
-        this.heuristic = heuristic;
-        this.turned = turned;
-        this.bias = bias;
+        this.distance = distance;
+        this.deferred = deferred;
+        this.preference = preference;
+    }
+
+    double priority() {
+        return cost + distance + (deferred ? 1 : 0) + preference;
     }
 }

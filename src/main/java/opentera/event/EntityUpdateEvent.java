@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.entity.Entity;
 
 public class EntityUpdateEvent {
@@ -32,9 +31,10 @@ public class EntityUpdateEvent {
         if (this == other) return true;
         if (!(other instanceof EntityUpdateEvent)) return false;
         EntityUpdateEvent that = (EntityUpdateEvent) other;
-        return that.canEqual(this)
-                && isCancelled() == that.isCancelled()
-                && Objects.equals(getEntity(), that.getEntity());
+        if (!that.canEqual(this) || isCancelled() != that.isCancelled()) return false;
+        Entity entity = getEntity();
+        Entity otherEntity = that.getEntity();
+        return entity == null ? otherEntity == null : entity.equals(otherEntity);
     }
 
     @Override

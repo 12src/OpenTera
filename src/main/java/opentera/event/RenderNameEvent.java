@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.entity.EntityLivingBase;
 
 public class RenderNameEvent {
@@ -53,11 +52,13 @@ public class RenderNameEvent {
         if (this == other) return true;
         if (!(other instanceof RenderNameEvent)) return false;
         RenderNameEvent that = (RenderNameEvent) other;
-        return that.canEqual(this)
-                && isSneaking() == that.isSneaking()
-                && Float.compare(getRange(), that.getRange()) == 0
-                && isInvisible() == that.isInvisible()
-                && Objects.equals(getEntity(), that.getEntity());
+        if (!that.canEqual(this)
+                || isSneaking() != that.isSneaking()
+                || Float.compare(getRange(), that.getRange()) != 0
+                || isInvisible() != that.isInvisible()) return false;
+        EntityLivingBase entity = getEntity();
+        EntityLivingBase otherEntity = that.getEntity();
+        return entity == null ? otherEntity == null : entity.equals(otherEntity);
     }
 
     @Override

@@ -99,7 +99,7 @@ public final class Focus implements Module {
             if (!hidden.isEmpty()) event.getEntities().removeIf(entity -> isHidden(entity.getUniqueID()));
         });
         ModuleUtils.events().register(this, RenderEntityEvent.class, event -> {
-            if (isInvisible(event.getEntity().getUniqueID())) event.setCancelled(true);
+            if (renderMode.get() == 0 && isHidden(event.getEntity().getUniqueID())) event.setCancelled(true);
         });
         ModuleUtils.events().register(this, RenderGlintEvent.class, event -> {
             if (transparent) event.setCancelled(true);
@@ -114,7 +114,9 @@ public final class Focus implements Module {
             GlStateManager.depthMask(false);
         });
         ModuleUtils.events().register(this, TabEntryEvent.class, event -> {
-            if (hideFromTab.get() && isHidden(event.getInfo().getGameProfile().getId())) event.setCancelled(true);
+            if (!hidden.isEmpty() && hideFromTab.get() && isHidden(event.getInfo().getGameProfile().getId())) {
+                event.setCancelled(true);
+            }
         });
     }
 

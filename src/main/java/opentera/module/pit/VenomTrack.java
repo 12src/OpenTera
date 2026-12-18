@@ -2,7 +2,6 @@ package opentera.module.pit;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.Objects;
 import net.minecraft.util.AxisAlignedBB;
 
 public class VenomTrack {
@@ -73,14 +72,15 @@ public class VenomTrack {
         if (this == other) return true;
         if (!(other instanceof VenomTrack)) return false;
         VenomTrack that = (VenomTrack) other;
-        return that.canEqual(this)
-                && getHits() == that.getHits()
-                && getHitTick() == that.getHitTick()
-                && getSwingTick() == that.getSwingTick()
-                && isSprinting() == that.isSprinting()
-                && getSprintTick() == that.getSprintTick()
-                && Objects.equals(getBoxes(), that.getBoxes())
-                && Objects.equals(getRays(), that.getRays());
+        if (!that.canEqual(this) || getHits() != that.getHits() || getHitTick() != that.getHitTick()
+                || getSwingTick() != that.getSwingTick() || isSprinting() != that.isSprinting()
+                || getSprintTick() != that.getSprintTick()) return false;
+        Deque<AxisAlignedBB> boxes = getBoxes();
+        Deque<AxisAlignedBB> otherBoxes = that.getBoxes();
+        if (boxes == null ? otherBoxes != null : !boxes.equals(otherBoxes)) return false;
+        Deque<VenomRay> rays = getRays();
+        Deque<VenomRay> otherRays = that.getRays();
+        return rays == null ? otherRays == null : rays.equals(otherRays);
     }
 
     public boolean canEqual(Object other) {
@@ -95,9 +95,10 @@ public class VenomTrack {
         result = result * 59 + getSwingTick();
         result = result * 59 + (isSprinting() ? 79 : 97);
         result = result * 59 + getSprintTick();
-        result = result * 59 + (getBoxes() == null ? 43 : getBoxes().hashCode());
-        result = result * 59 + (getRays() == null ? 43 : getRays().hashCode());
-        return result;
+        Deque<AxisAlignedBB> boxes = getBoxes();
+        result = result * 59 + (boxes == null ? 43 : boxes.hashCode());
+        Deque<VenomRay> rays = getRays();
+        return result * 59 + (rays == null ? 43 : rays.hashCode());
     }
 
     @Override

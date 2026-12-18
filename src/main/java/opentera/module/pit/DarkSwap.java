@@ -30,7 +30,7 @@ public final class DarkSwap implements Module {
     private BooleanOption moveWeapon;
     private EnumOption preference;
     private IntOption weaponSlot;
-    private boolean died;
+    private volatile boolean died;
 
     public DarkSwap(ItemSwap swaps) {
         this.swaps = swaps;

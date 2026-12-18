@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.entity.projectile.EntityArrow;
 
 public class ArrowVelocityEvent {
@@ -23,8 +22,10 @@ public class ArrowVelocityEvent {
         if (this == other) return true;
         if (!(other instanceof ArrowVelocityEvent)) return false;
         ArrowVelocityEvent that = (ArrowVelocityEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getArrow(), that.getArrow());
+        if (!that.canEqual(this)) return false;
+        EntityArrow arrow = getArrow();
+        EntityArrow otherArrow = that.getArrow();
+        return arrow == null ? otherArrow == null : arrow.equals(otherArrow);
     }
 
     @Override

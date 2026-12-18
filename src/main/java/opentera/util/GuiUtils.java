@@ -16,6 +16,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 public class GuiUtils {
+    private static final Minecraft client = Minecraft.getMinecraft();
     private static double unitsPerPixel = 1.0;
     private static final Map<List<Number>, double[][]> shadows = new ShadowCache(16, 0.75f, true);
     private static final double[] blurOffsets = blurOffsets();
@@ -351,7 +352,6 @@ public class GuiUtils {
 
     public static void blur(double x, double y, double w, double h, double radius, double strength, double scale) {
         if (w <= 0 || h <= 0 || strength <= 0) return;
-        Minecraft client = Minecraft.getMinecraft();
         ScaledResolution resolution = new ScaledResolution(client);
         double sx = client.displayWidth / resolution.getScaledWidth_double();
         double sy = client.displayHeight / resolution.getScaledHeight_double();
@@ -411,7 +411,6 @@ public class GuiUtils {
     }
 
     public static void scissor(double x, double y, double width, double height, double scale) {
-        Minecraft client = Minecraft.getMinecraft();
         ScaledResolution resolution = new ScaledResolution(client);
         double scaleX = client.displayWidth / resolution.getScaledWidth_double();
         double scaleY = client.displayHeight / resolution.getScaledHeight_double();

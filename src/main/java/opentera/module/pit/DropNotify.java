@@ -37,7 +37,7 @@ public final class DropNotify implements Module {
     private DoubleOption dropPitch;
     private DoubleOption joinPitch;
     private final List<DropWatch> watches = new ArrayList<>();
-    private volatile int quietTicks;
+    private int quietTicks;
 
     public DropNotify(ProfileList enemy, ProfileList watch, ProfileList truce) {
         this.enemy = enemy;
@@ -120,7 +120,8 @@ public final class DropNotify implements Module {
             Set<String> dropped = new HashSet<>();
             for (NetworkPlayerInfo info : tab) {
                 UUID id = info.getGameProfile().getId();
-                if (!group.profiles.contains(id) || !handled.add(id)) continue;
+                if (handled.contains(id) || !group.profiles.contains(id)) continue;
+                handled.add(id);
                 String name = info.getGameProfile().getName();
                 listed.add(name);
                 EntityOtherPlayerMP player = players.get(id);
@@ -143,7 +144,7 @@ public final class DropNotify implements Module {
     }
 
     private void announce(MessageLevel level, Set<String> names, String action, DoubleOption pitch, boolean sound) {
-        if (quietTicks > 0 || names.isEmpty()) return;
+        if (names.isEmpty() || quietTicks > 0) return;
         if (sound) Minecraft.getMinecraft().thePlayer.playSound("random.anvil_land", volume.get() / 100f, (float) pitch.get());
         for (String name : names) MessageUtils.send(level, HypixelUtils.tabName(name) + EnumChatFormatting.WHITE + action);
     }

@@ -30,9 +30,10 @@ public class TooltipEvent {
         if (this == other) return true;
         if (!(other instanceof TooltipEvent)) return false;
         TooltipEvent that = (TooltipEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getItem(), that.getItem())
-                && Objects.equals(getLines(), that.getLines());
+        if (!that.canEqual(this) || !Objects.equals(getItem(), that.getItem())) return false;
+        List<String> lines = getLines();
+        List<String> otherLines = that.getLines();
+        return lines == null ? otherLines == null : lines.equals(otherLines);
     }
 
     @Override

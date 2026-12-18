@@ -37,6 +37,7 @@ public class Macros implements Module {
     private final Path file = ConfigStore.DIRECTORY.resolve("data/macros.json");
     private final List<Macro> macros = new ArrayList<>();
     private final Deque<String> pending = new ArrayDeque<>();
+    private final boolean loadOnInit;
     private IntOption delay;
     private BooleanOption stopMotion;
     private int remaining;
@@ -44,6 +45,19 @@ public class Macros implements Module {
     private boolean unreadable;
 
     public Macros() {
+        this(false);
+    }
+
+    public static Macros forRegistration() {
+        return new Macros(true);
+    }
+
+    private Macros(boolean loadOnInit) {
+        this.loadOnInit = loadOnInit;
+        if (!loadOnInit) loadMacros();
+    }
+
+    private void loadMacros() {
         try {
             load();
         } catch (IOException failure) {
@@ -80,6 +94,7 @@ public class Macros implements Module {
                         + "so the lines do not arrive while you are moving");
         config.getOrCreateGroup("Editing").addButton("Edit Macros", "Bind a key to each macro and type the lines it sends")
                 .observe(() -> Minecraft.getMinecraft().displayGuiScreen(new MacrosScreen(this)));
+        if (loadOnInit) loadMacros();
         ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
     }
 

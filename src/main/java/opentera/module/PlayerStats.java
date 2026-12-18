@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.mojang.authlib.GameProfile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +33,7 @@ public class PlayerStats implements Module {
     private static final Path FILE = ConfigStore.DIRECTORY.resolve("data/stats.json");
 
     private final Map<UUID, PlayerRecord> records = new LinkedHashMap<>();
+    private boolean loaded;
     private boolean unreadable;
     private final Denicker aliases;
 
@@ -43,9 +43,14 @@ public class PlayerStats implements Module {
 
     public PlayerStats(Denicker aliases) {
         this.aliases = aliases;
+    }
+
+    private void ensureLoaded() {
+        if (loaded) return;
+        loaded = true;
         try {
             load();
-        } catch (IOException | JsonParseException | IllegalArgumentException | IllegalStateException failure) {
+        } catch (IOException | RuntimeException failure) {
             unreadable = true;
             LOGGER.error("Failed to load player stats {}", FILE, failure);
         }
@@ -68,6 +73,7 @@ public class PlayerStats implements Module {
 
     @Override
     public void init(ModuleConfig module) {
+        ensureLoaded();
         ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onPacket);
     }
 
@@ -75,20 +81,17 @@ public class PlayerStats implements Module {
         NetworkPlayerInfo info = HypixelUtils.playerInfo(name);
         if (info == null) return null;
         UUID id = info.getGameProfile().getId();
-        GameProfile profile = aliases == null ? null : aliases.resolve(id);
+        GameProfile profile = aliases != null && HypixelUtils.isSyntheticId(id) ? aliases.resolve(id) : null;
         return profile == null ? new GameProfile(id, name) : profile;
     }
 
-    public PlayerRecord find(String name) {
+    public synchronized PlayerRecord find(String name) {
+        ensureLoaded();
         GameProfile profile = resolve(name);
         if (profile != null) {
             PlayerRecord record = records.get(profile.getId());
             if (record != null) return record;
         }
-        return findByName(name);
-    }
-
-    private PlayerRecord findByName(String name) {
         for (PlayerRecord record : records.values()) {
             if (record.getName().equalsIgnoreCase(name)) return record;
         }
@@ -109,9 +112,10 @@ public class PlayerStats implements Module {
         if (death.find()) record(death.group("name"), false);
     }
 
-    private void record(String name, boolean kill) {
+    private synchronized void record(String name, boolean kill) {
+        ensureLoaded();
         GameProfile profile = resolve(name);
-        PlayerRecord record = profile == null ? findByName(name)
+        PlayerRecord record = profile == null ? find(name)
                 : records.computeIfAbsent(profile.getId(), id -> new PlayerRecord(id, name, 0, 0));
         if (record == null) return;
         record.record(profile == null ? record.getName() : profile.getName(), kill);
@@ -123,21 +127,18 @@ public class PlayerStats implements Module {
         }
     }
 
-    private static JsonElement field(JsonObject object, String name) throws IOException {
-        JsonElement value = object.get(name);
-        if (value == null || !value.isJsonPrimitive()) throw new IOException("Invalid stats field: " + name);
-        return value;
-    }
-
     private void load() throws IOException {
         if (Files.notExists(FILE)) return;
         JsonElement root = GSON.fromJson(new String(Files.readAllBytes(FILE), StandardCharsets.UTF_8), JsonElement.class);
-        if (root == null || !root.isJsonArray()) throw new IOException("Expected a list in " + FILE);
+        if (root == null || !root.isJsonArray()) {
+            unreadable = true;
+            return;
+        }
         for (JsonElement entry : root.getAsJsonArray()) {
             JsonObject object = entry.getAsJsonObject();
-            UUID id = UUID.fromString(field(object, "uuid").getAsString());
-            records.put(id, new PlayerRecord(id, field(object, "name").getAsString(),
-                    field(object, "kills").getAsInt(), field(object, "deaths").getAsInt()));
+            UUID id = UUID.fromString(object.get("uuid").getAsString());
+            records.put(id, new PlayerRecord(id, object.get("name").getAsString(),
+                    object.get("kills").getAsInt(), object.get("deaths").getAsInt()));
         }
     }
 

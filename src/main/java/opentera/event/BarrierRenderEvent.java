@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.block.state.IBlockState;
 
 public class BarrierRenderEvent {
@@ -27,8 +26,10 @@ public class BarrierRenderEvent {
         if (this == other) return true;
         if (!(other instanceof BarrierRenderEvent)) return false;
         BarrierRenderEvent that = (BarrierRenderEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getState(), that.getState());
+        if (!that.canEqual(this)) return false;
+        IBlockState state = getState();
+        IBlockState otherState = that.getState();
+        return state == null ? otherState == null : state.equals(otherState);
     }
 
     @Override

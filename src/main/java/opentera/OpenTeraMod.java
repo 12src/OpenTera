@@ -9,6 +9,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import opentera.command.CommandDispatcher;
 import opentera.config.Config;
 import opentera.config.ConfigStore;
+import opentera.event.WorldUnloadEvent;
 import opentera.module.ClickGui;
 import opentera.module.Hud;
 import opentera.module.ItemBind;
@@ -98,6 +99,7 @@ import opentera.module.visuals.NoHurtCam;
 import opentera.module.visuals.PlayerEsp;
 import opentera.module.visuals.PotionHud;
 import opentera.module.visuals.ViewClip;
+import opentera.util.HypixelUtils;
 import opentera.util.ModuleUtils;
 import opentera.util.TargetUtils;
 import org.apache.logging.log4j.LogManager;
@@ -108,11 +110,11 @@ public final class OpenTeraMod {
     public void init(FMLInitializationEvent event) {
         Config config = new Config();
         ConfigStore store = new ConfigStore();
-        Macros macros = new Macros();
+        Macros macros = Macros.forRegistration();
         PacketOrder order = new PacketOrder();
         ItemSwap items = new ItemSwap(order);
         DarkSwap dark = new DarkSwap(items);
-        MacroSwap swaps = new MacroSwap(items, dark);
+        MacroSwap swaps = MacroSwap.forRegistration(items, dark);
         ProfileList enemy = ProfileList.enemy();
         ProfileList truce = ProfileList.truce();
         ProfileList watch = ProfileList.watch();
@@ -166,5 +168,7 @@ public final class OpenTeraMod {
         } catch (IOException failure) {
             LogManager.getLogger(OpenTeraMod.class).error("Failed to load default config", failure);
         }
+        ModuleUtils.events().register(HypixelUtils.class, WorldUnloadEvent.class,
+                ignored -> HypixelUtils.clearPlayerCache());
     }
 }

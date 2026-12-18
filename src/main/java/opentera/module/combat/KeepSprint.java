@@ -25,7 +25,7 @@ public final class KeepSprint implements Module {
     private BooleanOption requiresSomber;
     private boolean armed;
     private boolean resume;
-    private boolean displaced;
+    private BooleanOption displacementOverride;
 
     @Override
     public String getName() {
@@ -64,7 +64,7 @@ public final class KeepSprint implements Module {
 
     private void disable() {
         ModuleUtils.events().unregister(this);
-        armed = resume = displaced = false;
+        armed = resume = false;
     }
 
     boolean wouldCancel(Entity target) {
@@ -75,24 +75,27 @@ public final class KeepSprint implements Module {
         return armed && resume;
     }
 
-    void allowDisplacedHit() {
-        displaced = true;
+    void setDisplacementOverride(BooleanOption override) {
+        displacementOverride = override;
     }
 
     private void tick(ClientTickStartEvent event) {
-        displaced = false;
         armed = false;
+        if (!mc.gameSettings.keyBindJump.isKeyDown()) return;
         EntityPlayerSP player = mc.thePlayer;
-        if (player == null || !mc.gameSettings.keyBindJump.isKeyDown()) return;
+        if (player == null) return;
         if (disableInSpawn.get() && PitUtils.inSpawn(player)) return;
-        double yaw = Math.toRadians(player.rotationYaw);
-        if (forwardOnly.get() && player.motionZ * Math.cos(yaw) - player.motionX * Math.sin(yaw) <= 0.1) return;
+        if (forwardOnly.get()) {
+            double yaw = Math.toRadians(player.rotationYaw);
+            if (-Math.sin(yaw) * player.motionX + Math.cos(yaw) * player.motionZ <= 0.1) return;
+        }
         if (notHurt.get() && player.hurtTime > 0) return;
         armed = !requiresSomber.get() || PitUtils.hasEnchantment(player, PitEnchantmentType.P_SOMBER);
     }
 
     private void attack(AttackEntityEvent event) {
-        if (event.isCancelled() || displaced || !wouldCancel(event.getTarget())) return;
+        if (event.isCancelled() || displacementOverride != null && displacementOverride.get()) return;
+        if (!wouldCancel(event.getTarget())) return;
         event.setCancelled(true);
         mc.thePlayer.setSprinting(false);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);

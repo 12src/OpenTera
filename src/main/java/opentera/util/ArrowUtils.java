@@ -9,19 +9,24 @@ import net.minecraft.util.Vec3;
 public class ArrowUtils {
     public static List<Vec3> trajectory(EntityArrow arrow) {
         List<Vec3> points = new ArrayList<>();
-        Vec3 position = new Vec3(arrow.posX, arrow.posY, arrow.posZ);
+        double x = arrow.posX;
+        double y = arrow.posY;
+        double z = arrow.posZ;
         double vx = arrow.motionX;
         double vy = arrow.motionY;
         double vz = arrow.motionZ;
         for (int tick = 0; tick < 200; tick++) {
-            Vec3 next = position.addVector(vx, vy, vz);
+            Vec3 position = new Vec3(x, y, z);
+            x += vx;
+            y += vy;
+            z += vz;
+            Vec3 next = new Vec3(x, y, z);
             points.add(position);
             MovingObjectPosition hit = arrow.worldObj.rayTraceBlocks(position, next, true, true, false);
             if (hit != null) {
                 points.add(hit.hitVec);
                 break;
             }
-            position = next;
             vx *= 0.99;
             vy = vy * 0.99 - 0.05;
             vz *= 0.99;

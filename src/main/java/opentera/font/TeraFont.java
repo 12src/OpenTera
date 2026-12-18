@@ -28,6 +28,7 @@ import org.lwjgl.opengl.GL11;
 
 public final class TeraFont {
     private static final Logger LOGGER = LogManager.getLogger(TeraFont.class);
+    private static final Minecraft client = Minecraft.getMinecraft();
     private static final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
     private static final Map<String, TeraFont> instances = new HashMap<>();
     private static final Map<FontFace, Font> fonts = new HashMap<>();
@@ -209,7 +210,7 @@ public final class TeraFont {
 
     private float plainWidth(String text) {
         if (vanilla) {
-            return Minecraft.getMinecraft().fontRendererObj.getStringWidth(vanillaText(text)) * vanillaScale();
+            return client.fontRendererObj.getStringWidth(vanillaText(text)) * vanillaScale();
         }
         float width = 0;
         for (int i = 0; i < text.length(); i++) width += advance(text.charAt(i));
@@ -274,15 +275,12 @@ public final class TeraFont {
     private float drawVanilla(String text, double x, double y, int color) {
         float scale = vanillaScale();
         GlStateManager.pushMatrix();
-        try {
-            GlStateManager.translate(x, y + scale, 0);
-            GlStateManager.scale(scale, scale, 1);
-            snapToPixel();
-            Minecraft.getMinecraft().fontRendererObj.drawString(vanillaText(text), 0, 0, color, shadow);
-        } finally {
-            GlStateManager.popMatrix();
-            GlStateManager.color(1, 1, 1, 1);
-        }
+        GlStateManager.translate(x, y + scale, 0);
+        GlStateManager.scale(scale, scale, 1);
+        snapToPixel();
+        client.fontRendererObj.drawString(vanillaText(text), 0, 0, color, shadow);
+        GlStateManager.popMatrix();
+        GlStateManager.color(1, 1, 1, 1);
         return (float) x + width(text);
     }
 

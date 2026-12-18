@@ -51,6 +51,7 @@ public final class MacroSwap implements Module {
     private final Map<Integer, Predicate<ItemStack>> previous = new HashMap<>();
     private final ItemSwap swaps;
     private final DarkSwap dark;
+    private final boolean loadOnInit;
     private WorldClient world;
     private boolean enabled;
     private BooleanOption swapBack;
@@ -67,8 +68,21 @@ public final class MacroSwap implements Module {
     }
 
     public MacroSwap(ItemSwap swaps, DarkSwap dark) {
+        this(swaps, dark, false);
+    }
+
+    public static MacroSwap forRegistration(ItemSwap swaps, DarkSwap dark) {
+        return new MacroSwap(swaps, dark, true);
+    }
+
+    private MacroSwap(ItemSwap swaps, DarkSwap dark, boolean loadOnInit) {
         this.swaps = swaps;
         this.dark = dark;
+        this.loadOnInit = loadOnInit;
+        if (!loadOnInit) loadBinds();
+    }
+
+    private void loadBinds() {
         try {
             load();
         } catch (IOException failure) {
@@ -105,6 +119,7 @@ public final class MacroSwap implements Module {
                 "Whether pressing the key again while the item is in place swaps the original back");
         config.getOrCreateGroup("Editing").addButton("Edit Binds", "Bind a key to the item you are holding")
                 .observe(() -> Minecraft.getMinecraft().displayGuiScreen(new ItemSwapScreen(this)));
+        if (loadOnInit) loadBinds();
         ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
     }
 
@@ -244,21 +259,22 @@ public final class MacroSwap implements Module {
     }
 
     public void onOverlay(RenderItemOverlayEvent event) {
+        if (!showKeys.get()) return;
         ItemStack stack = event.getItem();
-        if (!showKeys.get() || stack == null) return;
-        int nonce = PitMysticItem.getNonce(stack);
+        if (stack == null) return;
         String name = stack.getDisplayName();
+        int nonce = PitMysticItem.getNonce(stack);
         for (ItemBind bind : binds) {
             if (bind.getKeys().isEmpty() || bind.getNonce() != nonce || !bind.getName().equals(name)) continue;
-            boolean rightClick = bind.usesRightClick(stack);
-            String text = rightClick ? String.valueOf(bind.getSlot() + 1) : KeybindOption.format(bind.getKeys(), true);
             FontRenderer font = event.getFont();
+            boolean rightClick = bind.usesRightClick(stack);
+            String text = rightClick ? String.valueOf(bind.getSlot() + 1) : bind.getShortKeyText();
             float scale = Math.min(1.0f, 16.0f / font.getStringWidth(text));
             GlStateManager.disableLighting();
             GlStateManager.disableDepth();
             GlStateManager.disableBlend();
             GlStateManager.pushMatrix();
-            GlStateManager.translate(event.getX() + 1.0f, event.getY() + 1.0f, 0);
+            GlStateManager.translate(event.getX() + 1, event.getY() + 1, 0);
             GlStateManager.scale(scale, scale, 1.0f);
             font.drawStringWithShadow(text, 0, 0, rightClick ? -11141121 : keyColor.get());
             GlStateManager.popMatrix();
@@ -303,7 +319,10 @@ public final class MacroSwap implements Module {
         JsonElement key = data.get("key");
         JsonElement name = data.get("name");
         if (key == null || !key.isJsonPrimitive() || name == null || !name.isJsonPrimitive()) return null;
-        int slot = number(data, "slot", -1);
+        List<Integer> keys = KeybindOption.parseKeys(key.getAsString());
+        String item = name.getAsString();
+        int nonce = number(data, "nonce", 0);
+        int maxLives = number(data, "maxLives", 0);
         JsonElement values = data.get("enchantments");
         // Missing enchantments in older files are a wildcard, not a requirement for an unenchanted item.
         List<String> enchantments = null;
@@ -313,13 +332,13 @@ public final class MacroSwap implements Module {
                 if (value.isJsonPrimitive()) enchantments.add(value.getAsString());
             }
         }
-        return new ItemBind(KeybindOption.parseKeys(key.getAsString()), name.getAsString(),
-                number(data, "nonce", 0), number(data, "maxLives", 0), enchantments, slot >= 0 && slot < 9 ? slot : -1);
+        int slot = number(data, "slot", -1);
+        return new ItemBind(keys, item, nonce, maxLives, enchantments, slot >= 0 && slot < 9 ? slot : -1);
     }
 
     private static JsonObject encode(ItemBind bind) {
         JsonObject data = new JsonObject();
-        data.addProperty("key", bind.getKeyText());
+        data.addProperty("key", KeybindOption.format(bind.getKeys(), false));
         data.addProperty("name", bind.getName());
         data.addProperty("nonce", bind.getNonce());
         data.addProperty("maxLives", bind.getMaxLives());
@@ -346,16 +365,17 @@ public final class MacroSwap implements Module {
             return;
         }
         if (root == null || !root.isJsonArray()) return;
-        releaseBinds(null, null, true);
         binds.clear();
         for (JsonElement entry : root.getAsJsonArray()) {
             if (!entry.isJsonObject()) continue;
+            ItemBind bind;
             try {
-                ItemBind bind = decode(entry.getAsJsonObject());
-                if (bind != null) binds.add(bind);
-            } catch (NumberFormatException failure) {
+                bind = decode(entry.getAsJsonObject());
+            } catch (RuntimeException failure) {
                 LOGGER.warn("Ignoring unreadable item bind {}", entry, failure);
+                continue;
             }
+            if (bind != null) binds.add(bind);
         }
         unreadable = false;
     }

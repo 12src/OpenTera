@@ -26,6 +26,7 @@ import opentera.pit.PitMapType;
 import opentera.pit.PitMysticItem;
 
 public class PitUtils {
+    public static final int STASH_BUTTON_ID = 1_603_493_516;
     public static final String JUMP_POTION = "Potion Of Jump IV";
     public static final String PERMANENT_UPGRADES = "Permanent upgrades";
     public static final String[] DIRECTIONS = {"§f§l↑", "§f§l↗", "§f§l→", "§f§l↘", "§f§l↓", "§f§l↙", "§f§l←", "§f§l↖"};

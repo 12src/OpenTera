@@ -53,25 +53,13 @@ public class ConfigStore {
     }
 
     private static JsonObject readRoot(Path path) throws IOException {
-        JsonObject root = GSON.fromJson(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), JsonObject.class);
-        if (root == null) throw new JsonParseException("Missing config object");
-        return root;
+        return GSON.fromJson(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), JsonObject.class);
     }
 
     public void save(Config config, String name) throws IOException {
-        // A partial module registry must not erase options owned by other versions.
-        Path path = pathFor(name);
-        JsonObject root;
-        try {
-            root = Files.exists(path) ? readRoot(path) : new JsonObject();
-        } catch (JsonParseException invalid) {
-            throw new IOException("Refusing to overwrite unreadable config " + path, invalid);
-        }
+        JsonObject root = new JsonObject();
         for (ModuleConfig module : config.getModules()) {
-            String key = toSnakeCase(module.getName());
-            JsonElement previous = root.get(key);
-            if (previous != null && !previous.isJsonObject()) throw new IOException("Invalid config section " + key);
-            JsonObject data = previous == null ? new JsonObject() : previous.getAsJsonObject();
+            JsonObject data = new JsonObject();
             forEach(module, OptionType.BOOLEAN, ModuleConfigGroup::getBoolean,
                     option -> data.addProperty(toSnakeCase(option.getName()), option.get()));
             forEach(module, OptionType.COLOR, ModuleConfigGroup::getColor,
@@ -88,10 +76,10 @@ public class ConfigStore {
                     option -> data.addProperty(toSnakeCase(option.getName()), option.format()));
             forEach(module, OptionType.STRING, ModuleConfigGroup::getString,
                     option -> data.addProperty(toSnakeCase(option.getName()), option.get()));
-            root.add(key, data);
+            root.add(toSnakeCase(module.getName()), data);
         }
         Files.createDirectories(DIRECTORY);
-        Files.write(path, GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
+        Files.write(pathFor(name), GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
     }
 
     public void load(Config config, String name) throws IOException {
@@ -105,9 +93,10 @@ public class ConfigStore {
             LOGGER.warn("Ignoring unreadable config {}", path, invalid);
             return;
         }
+        if (root == null) return;
         for (ModuleConfig module : config.getModules()) {
             JsonElement entry = root.get(toSnakeCase(module.getName()));
-            if (entry == null || !entry.isJsonObject()) continue;
+            if (entry == null) continue;
             JsonObject data = entry.getAsJsonObject();
             forEach(module, OptionType.BOOLEAN, ModuleConfigGroup::getBoolean, option -> {
                 JsonElement value = get(data, option.getName());

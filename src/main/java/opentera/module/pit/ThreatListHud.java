@@ -10,6 +10,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.util.EnumChatFormatting;
 import opentera.config.Anchor;
 import opentera.config.BooleanOption;
 import opentera.config.EnumOption;
@@ -56,9 +57,12 @@ public final class ThreatListHud implements Module {
     private BooleanOption showMegaStreaks;
     private BooleanOption showNicked;
     private static final String[] GROUPS = {"Enemies & Watched", "Truced", "Nicked"};
+    private static final EnumChatFormatting[] TITLE_COLORS = {
+            EnumChatFormatting.RED, EnumChatFormatting.AQUA, EnumChatFormatting.LIGHT_PURPLE, EnumChatFormatting.GOLD
+    };
     private final Widget[] widgets = new Widget[GROUPS.length + 1];
     private final BooleanOption[] separate = new BooleanOption[GROUPS.length];
-    private final List<List<NetworkPlayerInfo>> rows = new ArrayList<>();
+    private List<List<NetworkPlayerInfo>> rows = emptyRows();
     private long refreshed;
     private boolean enabled;
 
@@ -143,13 +147,13 @@ public final class ThreatListHud implements Module {
             separate[i] = options.addBoolean("Separate " + name, false,
                     "Whether to draw " + name + " in a widget of its own");
             separate[i].observe(value -> {
-                refreshed = 0;
-                if (enabled && value) WidgetUtils.show(widget);
+                if (!enabled) return;
+                if (value) WidgetUtils.show(widget);
                 else WidgetUtils.hide(widget);
             });
             WidgetUtils.configure(config, widget, general.getBoolean("Hide Background"), general.getBoolean("Rounded Corners"),
                     general.getBoolean("Text Shadow"), general.getDouble("Scale"), "ThreatList", Anchor.BOTTOM_LEFT, Anchor.TOP_LEFT,
-                    0, 16 * (i + 1));
+                    0, 16 + 48 * i);
         }
         ModuleUtils.init(config, true, 0, this::enable, this::disable);
     }
@@ -161,30 +165,31 @@ public final class ThreatListHud implements Module {
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
         enabled = false;
         for (Widget widget : widgets) WidgetUtils.hide(widget);
-        refreshed = 0;
-        rows.clear();
+        rows = emptyRows();
     }
 
     public List<NetworkPlayerInfo> rows(int index) {
         long now = Minecraft.getSystemTime();
-        if (rows.isEmpty() || now - refreshed >= 50) {
+        if (now - refreshed >= 50) {
             refreshed = now;
-            rows.clear();
-            for (int i = 0; i <= GROUPS.length; i++) rows.add(new ArrayList<>());
-            if (mc.thePlayer != null) build();
+            rows = build();
         }
         return rows.get(index);
     }
 
-    private void add(int group, NetworkPlayerInfo row) {
-        rows.get(group < GROUPS.length && separate[group].get() ? group : GROUPS.length).add(row);
+    private static List<List<NetworkPlayerInfo>> emptyRows() {
+        List<List<NetworkPlayerInfo>> result = new ArrayList<>();
+        for (int i = 0; i <= GROUPS.length; i++) result.add(new ArrayList<>());
+        return result;
     }
 
-    private void build() {
+    private List<List<NetworkPlayerInfo>> build() {
+        List<List<NetworkPlayerInfo>> result = emptyRows();
+        if (mc.thePlayer == null) return result;
         Map<UUID, EntityOtherPlayerMP> players = HypixelUtils.playersById();
+        boolean byDistance = sort.get() == 1;
         Map<UUID, Integer> scores = new HashMap<>();
         Map<UUID, Double> distances = new HashMap<>();
         for (NetworkPlayerInfo info : HypixelUtils.tabPlayers()) {
@@ -192,16 +197,20 @@ public final class ThreatListHud implements Module {
             EntityOtherPlayerMP player = players.get(id);
             int group = group(info, player);
             if (group < 0) continue;
-            add(group, info);
-            scores.put(id, sort.get() == 0 ? score(info, player) : 0);
-            distances.put(id, player == null || PitUtils.inSpawn(player)
-                    ? Double.NaN : mc.thePlayer.getDistanceSqToEntity(player));
+            scores.put(id, score(info, player));
+            if (byDistance) {
+                distances.put(id, player == null ? Double.MAX_VALUE
+                        : PitUtils.inSpawn(player) ? Double.NaN : player.getDistanceSqToEntity(mc.thePlayer));
+            }
+            result.get(group < GROUPS.length && separate[group].get() ? group : GROUPS.length).add(info);
         }
-        Comparator<NetworkPlayerInfo> order = Comparator
-                .comparing((NetworkPlayerInfo info) -> distances.get(info.getGameProfile().getId()).isNaN())
-                .thenComparingInt(info -> -scores.get(info.getGameProfile().getId()))
-                .thenComparingDouble(info -> distances.get(info.getGameProfile().getId()));
-        rows.forEach(list -> list.sort(order));
+        Comparator<NetworkPlayerInfo> threat = Comparator
+                .comparingInt((NetworkPlayerInfo info) -> scores.get(info.getGameProfile().getId())).reversed();
+        Comparator<NetworkPlayerInfo> order = byDistance ? Comparator
+                .comparingDouble((NetworkPlayerInfo info) -> distances.get(info.getGameProfile().getId()))
+                .thenComparing(threat) : threat;
+        result.forEach(list -> list.sort(order));
+        return result;
     }
 
     private int group(NetworkPlayerInfo info, EntityOtherPlayerMP player) {
@@ -210,18 +219,20 @@ public final class ThreatListHud implements Module {
         if (showEnemies.get() && enemy.contains(id) || showWatched.get() && watch.contains(id)) return 0;
         if (showTruces.get() && truce.contains(id)) return 1;
         if (showNicked.get() && HypixelUtils.isSyntheticId(id)) return 2;
-        if (player == null || hideInSpawn.get() && PitUtils.inSpawn(player)) return -1;
-        if (showRegularity.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_REGULARITY)
-                || showFrench.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_DO_IT_LIKE_THE_FRENCH)
-                || showSomber.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_SOMBER)
-                || showBountyHunters.get() && PitUtils.wearsGoldPants(player)
-                || showMegaStreaks.get() && PitUtils.onStreak(info)) return GROUPS.length;
-        return -1;
+        if (player != null) {
+            if (hideInSpawn.get() && PitUtils.inSpawn(player)) return -1;
+            if (showRegularity.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_REGULARITY)
+                    || showFrench.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_DO_IT_LIKE_THE_FRENCH)
+                    || showSomber.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_SOMBER)
+                    || showBountyHunters.get() && PitUtils.wearsGoldPants(player)) return GROUPS.length;
+        }
+        return showMegaStreaks.get() && PitUtils.onStreak(info) ? GROUPS.length : -1;
     }
 
     private int score(NetworkPlayerInfo info, EntityOtherPlayerMP player) {
         UUID id = info.getGameProfile().getId();
-        int value = enemy.contains(id) || watch.contains(id) ? 3000000 : truce.contains(id) ? 2000000 : 0;
+        int value = enemy.contains(id) || watch.contains(id) ? 3000000 : 0;
+        if (truce.contains(id)) value += 2000000;
         if (PitUtils.onStreak(info)) value += 500000;
         if (HypixelUtils.isSyntheticId(id)) value += 50000;
         if (player == null) return value;
@@ -234,7 +245,7 @@ public final class ThreatListHud implements Module {
     }
 
     public String title(int group) {
-        return showTitle.get() ? (group == GROUPS.length ? "Threats" : GROUPS[group]) : "";
+        return showTitle.get() ? TITLE_COLORS[group] + (group == GROUPS.length ? "Threats" : GROUPS[group]) : "";
     }
 
     public boolean aligned() {
@@ -242,10 +253,10 @@ public final class ThreatListHud implements Module {
     }
 
     private String gear(EntityOtherPlayerMP player) {
-        boolean minimal = gearStyle.get() == 2;
+        boolean minimal = gearStyle.getSelected().equals("Minimal");
         PitMysticItem item = PitMysticItem.fromItemStack(player.getEquipmentInSlot(2));
         if (item != null) {
-            String overview = item.getMysticOverview(showWeakEnchantments.get(), gearStyle.get() == 0,
+            String overview = item.getMysticOverview(showWeakEnchantments.get(), gearStyle.getSelected().equals("Full"),
                     minimal ? PitMysticItem.COMPACT_SEPARATOR : PitMysticItem.SEPARATOR);
             if (!overview.isEmpty()) return overview;
         }
@@ -256,20 +267,28 @@ public final class ThreatListHud implements Module {
         return PitUtils.missingArmor(player) ? "§f§lNaked" : "";
     }
 
+    private ProfileList listFor(UUID id) {
+        return enemy.contains(id) ? enemy : watch.contains(id) ? watch : truce.contains(id) ? truce : null;
+    }
+
     public String[] columns(NetworkPlayerInfo info, EntityOtherPlayerMP player) {
         UUID id = info.getGameProfile().getId();
-        ProfileList list = enemy.contains(id) ? enemy : watch.contains(id) ? watch : truce.contains(id) ? truce : null;
+        ProfileList list = listFor(id);
+        String marker = list != null && tagStyle.getSelected().equals("Prefix") ? list.getMarker() : "";
         String name = HypixelUtils.tabName(info);
         if (!showPrefix.get()) name = HypixelUtils.shortTabName(name);
         if (HypixelUtils.isSyntheticId(id)) {
             String alias = aliases.aliasName(id);
             name = alias != null && mc.thePlayer.isSneaking() ? "§c§l" + alias : name + " §7[§cN§7]";
         }
-        String reason = list == null || !showReason.get() ? null : list.find(id).getReason();
-        return new String[]{list != null && tagStyle.get() == 0 ? list.getMarker() : "", name,
-                player == null ? "§7UNKNOWN" : gear(player),
-                player != null && showRegion.get() ? PitUtils.region(player) : "",
-                player != null && showDistance.get() && !PitUtils.inSpawn(player) ? PitUtils.distanceLabel(player) : "",
-                player != null && showDistance.get() ? PitUtils.direction(player) : "", reason == null ? "" : reason};
+        String equipment = player == null ? "§7UNKNOWN" : gear(player);
+        boolean region = showRegion.get() && player != null;
+        String area = region ? PitUtils.region(player) : "";
+        String distance = showDistance.get() && player != null && !(region && PitUtils.inSpawn(player))
+                ? PitUtils.distanceLabel(player) : "";
+        String direction = showDistance.get() && player != null ? PitUtils.direction(player) : "";
+        ProfileList reasonList = showReason.get() ? listFor(id) : null;
+        String reason = reasonList == null ? null : reasonList.find(id).getReason();
+        return new String[]{marker, name, equipment, area, distance, direction, reason == null ? "" : reason};
     }
 }

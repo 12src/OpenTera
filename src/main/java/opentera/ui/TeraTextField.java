@@ -109,7 +109,8 @@ public class TeraTextField extends GuiTextField {
             GuiUtils.rect(x, barTop, font.width(text.substring(start, end)), barHeight, Theme.accent(89));
         }
         font.drawMiddle(text, left, center, Theme.LIGHT_GRAY);
-        if (isFocused() && (Minecraft.getSystemTime() - blinkStart) / 500 % 2 == 0) {
+        boolean cursorVisible = (Minecraft.getSystemTime() - blinkStart) / 500 % 2 == 0;
+        if (isFocused() && cursorVisible) {
             float x = left + font.width(text.substring(0, cursor));
             GuiUtils.rect(x, barTop, 1, barHeight, Theme.LIGHT_GRAY);
         }

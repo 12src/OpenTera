@@ -89,7 +89,9 @@ public class SmartBlock implements Module {
         if (!postponeKeys.get() || originalSlot == -1) return;
         KeyBinding[] keys = Minecraft.getMinecraft().gameSettings.keyBindsHotbar;
         for (int i = 0; i < 9; i++) {
-            while (keys[i].isPressed()) pendingSlot = i;
+            boolean pressed = false;
+            while (keys[i].isPressed()) pressed = true;
+            if (pressed) pendingSlot = i;
         }
     }
 
@@ -134,8 +136,15 @@ public class SmartBlock implements Module {
     private void restore(EntityPlayerSP player) {
         if (originalSlot == -1) return;
         if (blockingSlot == player.inventory.currentItem) {
-            int slot = Math.floorMod(originalSlot - Integer.signum(scroll), 9);
-            select(player, pendingSlot == -1 ? slot : pendingSlot);
+            if (scroll != 0) {
+                originalSlot = Math.floorMod(originalSlot - Integer.signum(scroll), 9);
+                scroll = 0;
+            }
+            if (pendingSlot != -1) {
+                originalSlot = pendingSlot;
+                pendingSlot = -1;
+            }
+            select(player, originalSlot);
         }
         originalSlot = -1;
     }

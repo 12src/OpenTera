@@ -9,12 +9,15 @@ import opentera.module.pit.ItemSwap;
 import opentera.pit.PitMysticItem;
 
 public final class ItemBind {
+    private static final int RIGHT_CLICK = KeybindOption.parseKey("MOUSE2");
     private final List<Integer> keys;
     private final String name;
     private final int nonce;
     private final int maxLives;
     private final List<String> enchantments;
     private final int slot;
+    private String keyText;
+    private String shortKeyText;
     boolean held;
 
     public ItemBind(List<Integer> keys, String name, int nonce, int maxLives, List<String> enchantments, int slot) {
@@ -54,7 +57,7 @@ public final class ItemBind {
     }
 
     public boolean isRightClick() {
-        return keys.size() == 1 && keys.get(0) == KeybindOption.parseKey("MOUSE2");
+        return keys.size() == 1 && keys.get(0) == RIGHT_CLICK;
     }
 
     public boolean usesRightClick(ItemStack stack) {
@@ -66,7 +69,13 @@ public final class ItemBind {
     }
 
     public String getKeyText() {
-        return KeybindOption.format(keys, false);
+        if (keyText == null) keyText = KeybindOption.format(keys, false);
+        return keyText;
+    }
+
+    String getShortKeyText() {
+        if (shortKeyText == null) shortKeyText = KeybindOption.format(keys, true);
+        return shortKeyText;
     }
 
     public String getName() {

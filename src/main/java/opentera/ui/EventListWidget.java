@@ -75,8 +75,9 @@ public class EventListWidget extends Widget {
     @Override
     public void draw(float x, float y) {
         List<PitEvent> events = schedule.upcoming();
+        float width = width();
         float height = height();
-        panel(x, y, width(), height);
+        panel(x, y, width, height);
         TeraFont font = font();
         if (events.isEmpty()) {
             font.drawMiddle("No upcoming events.", x + 11, y + height / 2, Theme.COUNT);

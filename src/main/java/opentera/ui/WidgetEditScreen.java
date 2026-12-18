@@ -10,8 +10,11 @@ import opentera.font.TeraFont;
 import opentera.util.GuiUtils;
 import opentera.util.ModuleUtils;
 import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 public class WidgetEditScreen extends GuiScreen {
+    private static final Logger LOGGER = LogManager.getLogger(WidgetEditScreen.class);
+
     private Widget dragging;
     private float grabX;
     private float grabY;
@@ -30,7 +33,7 @@ public class WidgetEditScreen extends GuiScreen {
         try {
             store.save(ModuleUtils.config(), store.getActiveName());
         } catch (IOException failure) {
-            LogManager.getLogger(WidgetEditScreen.class).error("Failed to save default config", failure);
+            LOGGER.error("Failed to save default config", failure);
         }
     }
 

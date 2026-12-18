@@ -15,7 +15,7 @@ public enum PitMapType {
             "§6§lBadlands", "§d§lPalace", "§c§lFortress", "§a§lGarden"),
     SEASONS(114, 30, 82, 9.9, new BlockPos(-17, 115, 0), Blocks.planks,
             "§e§lSummer", "§d§lSpring", "§6§lAutumn", "§b§lWinter"),
-    ELEMENTS(114, 30, 82, 9.9, new BlockPos(-14, 118, 1), Blocks.stained_glass,
+    ELEMENTS(114, 30, 82, 9.9, new BlockPos(-14, 118, -1), Blocks.stained_glass,
             "§9§lWater", "§b§lSky", "§6§lMountains", "§c§lLava"),
     CASTLE(95, 30, 71, 9.9, new BlockPos(-16, 96, 0), Blocks.stonebrick,
             "§a§lForest", "§c§lPort", "§6§lFarms", "§b§lCity");

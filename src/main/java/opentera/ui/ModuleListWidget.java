@@ -86,7 +86,7 @@ public class ModuleListWidget extends Widget {
         boolean bottom = position().getAnchor().getY() > 0.5f;
         if (showWatermark.get()) {
             drawWatermark(x, bottom && listHeight > 0 ? y + listHeight + 7 : y, width);
-            if (!bottom) y += watermarkHeight() + 7;
+            if (!bottom) y = y + watermarkHeight() + 7;
         }
         drawList(x, y, width, entries, bottom);
     }
@@ -103,8 +103,8 @@ public class ModuleListWidget extends Widget {
         TeraFont title = TeraFont.sansBold(13);
         float textX = dot + 6 + 9;
         title.drawMiddle("tera", textX, center, Theme.TEXT);
-        TeraFont.monoBold(9).drawMiddle(ClickGuiScreen.versionLabel(), textX + title.width("tera") + 9,
-                center, Theme.COUNT);
+        textX += title.width("tera") + 9;
+        TeraFont.monoBold(9).drawMiddle(ClickGuiScreen.versionLabel(), textX, center, Theme.COUNT);
     }
 
     private void drawList(float x, float y, float width, List<ModuleListEntry> entries, boolean bottom) {

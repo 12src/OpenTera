@@ -37,8 +37,8 @@ public final class MysticSwap implements Module {
     private String menu;
     private boolean requested;
     private boolean available;
-    private boolean used;
-    private boolean died;
+    private volatile boolean used;
+    private volatile boolean died;
     private int graceTicks;
     private int nonce;
     private int lives;
@@ -145,7 +145,7 @@ public final class MysticSwap implements Module {
         if (used || !PitUtils.hasEnchantment(mc.thePlayer, enchantment)) return;
         if (enchantment == PitEnchantmentType.P_ESCAPE_POD) {
             PotionEffect regeneration = mc.thePlayer.getActivePotionEffect(Potion.regeneration);
-            if (regeneration == null || regeneration.getAmplifier() < 1 || regeneration.getDuration() < 400) return;
+            if (regeneration == null || regeneration.getAmplifier() + 1 < 2 || regeneration.getDuration() < 400) return;
         } else if (nonce == 0 || nonce != previousNonce || lives >= previousLives) {
             return;
         }

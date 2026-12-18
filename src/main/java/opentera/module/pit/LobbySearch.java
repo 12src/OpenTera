@@ -3,6 +3,7 @@ package opentera.module.pit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import opentera.config.BooleanOption;
@@ -117,7 +118,8 @@ public final class LobbySearch implements Module {
     private List<String> names() {
         List<String> names = new ArrayList<>();
         for (String name : targets.get().split(",")) {
-            if (!name.trim().isEmpty()) names.add(name.trim());
+            String target = name.trim();
+            if (!target.isEmpty()) names.add(target);
         }
         return names;
     }
@@ -125,11 +127,12 @@ public final class LobbySearch implements Module {
     private String found(List<EntityOtherPlayerMP> players) {
         if (mode.get() == 1) {
             List<String> matches = new ArrayList<>();
-            for (String name : names()) {
-                for (EntityOtherPlayerMP player : players) {
-                    String alias = aliases.aliasName(player.getUniqueID());
-                    if (name.equalsIgnoreCase(player.getName())) matches.add("§e" + player.getName() + "§f");
-                    else if (name.equalsIgnoreCase(alias)) matches.add("§e" + player.getName() + " (" + alias + ")§f");
+            List<String> targets = names();
+            for (EntityOtherPlayerMP player : players) {
+                String alias = aliases.aliasName(player.getUniqueID());
+                for (String target : targets) {
+                    if (target.equalsIgnoreCase(player.getName())) matches.add("§e" + player.getName() + "§f");
+                    else if (target.equalsIgnoreCase(alias)) matches.add("§e" + player.getName() + " (" + alias + ")§f");
                     else continue;
                     break;
                 }
@@ -137,36 +140,40 @@ public final class LobbySearch implements Module {
             return matches.isEmpty() ? null : "§fFound " + String.join(", ", matches);
         }
         if (mode.get() == 2 && (playerCount < minPlayerCount.get() || enemyCount > maxEnemyCount.get())) return null;
-        if (mode.get() == 0 && playerCount > maxPlayers.get()) return null;
+        if (mode.get() != 2 && playerCount > maxPlayers.get()) return null;
         return "§fFound a lobby with §e" + playerCount + "§f players"
                 + (mode.get() == 2 ? " and §e" + enemyCount + "§f enemies" : "");
     }
 
     private void update(ClientTickStartEvent event) {
-        if (mc.thePlayer == null || matched) return;
-        if (mc.currentScreen == null) mc.displayGuiScreen(new LobbySearchScreen(this));
+        if (mc.thePlayer == null) {
+            stop();
+            return;
+        }
+        elapsed++;
+        if (!(mc.currentScreen instanceof LobbySearchScreen)) mc.displayGuiScreen(new LobbySearchScreen(this));
         if (mode.get() == 1 && names().isEmpty()) {
             MessageUtils.send(MessageLevel.ERROR, "LobbySearch has no targets to look for");
             stop();
             return;
         }
-        elapsed++;
         List<EntityOtherPlayerMP> players = HypixelUtils.players();
         playerCount = players.size();
         enemyCount = 0;
         for (EntityOtherPlayerMP player : players) {
-            if (enemy.contains(player.getUniqueID()) || watch.contains(player.getUniqueID())) enemyCount++;
+            UUID id = player.getUniqueID();
+            if (enemy.contains(id) || watch.contains(id)) enemyCount++;
         }
-        if (HypixelUtils.isInPit()) {
-            if (elapsed < 20) return;
-            String result = found(players);
-            if (result != null) {
-                MessageUtils.send(MessageLevel.INFO, result);
-                matched = true;
-                if (stopAutomatically.get()) stop();
-                else if (mc.currentScreen instanceof LobbySearchScreen) mc.displayGuiScreen(null);
-                return;
-            }
+        boolean inPit = HypixelUtils.isInPit();
+        String result = inPit && elapsed >= 20 ? found(players) : null;
+        boolean wasMatched = matched;
+        matched = result != null;
+        if (matched) {
+            if (!wasMatched) MessageUtils.send(MessageLevel.INFO, result);
+            if (stopAutomatically.get()) stop();
+            return;
+        }
+        if (inPit) {
             if (elapsed < lobbyDelay.get()) return;
             mc.thePlayer.sendChatMessage(useHomeCommand.get() ? "/home" : "/l");
         } else {

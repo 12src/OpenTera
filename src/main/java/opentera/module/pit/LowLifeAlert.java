@@ -34,7 +34,7 @@ public class LowLifeAlert implements Module {
     private ColorOption dangerColor;
     private ColorOption warningColor;
     private ColorOption safeColor;
-    private int delay = -1;
+    private volatile int delay = -1;
 
     @Override
     public String getName() {

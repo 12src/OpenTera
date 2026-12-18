@@ -7,6 +7,7 @@ import net.minecraft.util.MovementInput;
 import opentera.event.PlayerRotateEvent;
 
 public final class MoveFix {
+    private static final Minecraft client = Minecraft.getMinecraft();
     public static boolean active;
     public static boolean wasActive;
     public static float cameraYaw;
@@ -37,12 +38,12 @@ public final class MoveFix {
 
     public static void correctInput(MovementInput input) {
         if (!active) return;
-        float forward = Math.signum(input.moveForward);
-        float strafe = Math.signum(input.moveStrafe);
+        int forward = (int) Math.signum(input.moveForward);
+        int strafe = (int) Math.signum(input.moveStrafe);
         if (forward == 0 && strafe == 0) return;
 
         float scale = Math.max(Math.abs(input.moveForward), Math.abs(input.moveStrafe));
-        float direction = movementYaw(Minecraft.getMinecraft().thePlayer.rotationYaw, forward, strafe);
+        float direction = movementYaw(client.thePlayer.rotationYaw, forward, strafe);
         float delta = MathHelper.wrapAngleTo180_float(direction - reportedYaw + 22.5F);
         int sector = (int) (delta + 180) / 45;
         double radians = Math.toRadians(sector * 45.0);

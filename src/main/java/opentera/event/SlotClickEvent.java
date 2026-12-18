@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.inventory.Slot;
 
 public class SlotClickEvent {
@@ -50,12 +49,11 @@ public class SlotClickEvent {
         if (this == other) return true;
         if (!(other instanceof SlotClickEvent)) return false;
         SlotClickEvent that = (SlotClickEvent) other;
-        return that.canEqual(this)
-                && getSlotId() == that.getSlotId()
-                && getButton() == that.getButton()
-                && getMode() == that.getMode()
-                && isCancelled() == that.isCancelled()
-                && Objects.equals(getSlot(), that.getSlot());
+        if (!that.canEqual(this) || getSlotId() != that.getSlotId() || getButton() != that.getButton()
+                || getMode() != that.getMode() || isCancelled() != that.isCancelled()) return false;
+        Slot slot = getSlot();
+        Slot otherSlot = that.getSlot();
+        return slot == null ? otherSlot == null : slot.equals(otherSlot);
     }
 
     @Override

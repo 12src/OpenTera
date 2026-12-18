@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.util.BlockPos;
 
 public class BarrierSideRenderEvent {
@@ -33,9 +32,10 @@ public class BarrierSideRenderEvent {
         if (this == other) return true;
         if (!(other instanceof BarrierSideRenderEvent)) return false;
         BarrierSideRenderEvent that = (BarrierSideRenderEvent) other;
-        return that.canEqual(this)
-                && isVisible() == that.isVisible()
-                && Objects.equals(getPos(), that.getPos());
+        if (!that.canEqual(this) || isVisible() != that.isVisible()) return false;
+        BlockPos pos = getPos();
+        BlockPos otherPos = that.getPos();
+        return pos == null ? otherPos == null : pos.equals(otherPos);
     }
 
     @Override

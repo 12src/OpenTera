@@ -85,17 +85,14 @@ public class CategoryPanel extends GuiWindow {
         float top = y + HEADER_HEIGHT;
         updateScroll(contentHeight(), view);
         scissor(x, top, width, view);
-        try {
-            float row = top + PADDING - scroll;
-            for (Module module : modules) {
-                if (row + ROW_HEIGHT >= top && row <= top + view) {
-                    drawRow(module, row, mouseX, mouseY, top, view);
-                }
-                row += ROW_HEIGHT + ROW_GAP;
+        float row = top + PADDING - scroll;
+        for (Module module : modules) {
+            if (row + ROW_HEIGHT >= top && row <= top + view) {
+                drawRow(module, row, mouseX, mouseY, top, view);
             }
-        } finally {
-            GuiUtils.endScissor();
+            row += ROW_HEIGHT + ROW_GAP;
         }
+        GuiUtils.endScissor();
         GuiUtils.scrollbar(x + width, top, view, contentHeight(), scroll, Theme.SCROLLBAR);
     }
 

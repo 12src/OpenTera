@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.client.network.NetworkPlayerInfo;
 
 public class TabEntryEvent {
@@ -32,9 +31,10 @@ public class TabEntryEvent {
         if (this == other) return true;
         if (!(other instanceof TabEntryEvent)) return false;
         TabEntryEvent that = (TabEntryEvent) other;
-        return that.canEqual(this)
-                && isCancelled() == that.isCancelled()
-                && Objects.equals(getInfo(), that.getInfo());
+        if (!that.canEqual(this) || isCancelled() != that.isCancelled()) return false;
+        NetworkPlayerInfo info = getInfo();
+        NetworkPlayerInfo otherInfo = that.getInfo();
+        return info == null ? otherInfo == null : info.equals(otherInfo);
     }
 
     @Override

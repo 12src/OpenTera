@@ -20,7 +20,7 @@ import opentera.util.ModuleUtils;
 
 public class BanAlert implements Module {
     private final Queue<PlayerRemoval> removals = new ConcurrentLinkedQueue<>();
-    private int delay;
+    private volatile int delay;
 
     @Override
     public String getName() {
@@ -77,9 +77,9 @@ public class BanAlert implements Module {
 
     public void onTick(ClientTickStartEvent event) {
         long now = Minecraft.getSystemTime();
-        while (removals.peek() != null && now - removals.peek().getTime() > 3000) removals.poll();
-        if (delay == 0 || --delay > 0) return;
         PlayerRemoval removal;
+        while ((removal = removals.peek()) != null && now - removal.getTime() > 3000) removals.poll();
+        if (delay == 0 || --delay > 0) return;
         while ((removal = removals.poll()) != null) {
             if (HypixelUtils.playerInfo(removal.getUuid()) == null) {
                 MessageUtils.send(MessageLevel.WARNING, EnumChatFormatting.WHITE + "Banned " + removal.getTabName());

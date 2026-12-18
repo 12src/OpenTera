@@ -41,7 +41,9 @@ public class PitEnchantment {
 
     @Override
     public int hashCode() {
-        return (59 + getLevel()) * 59 + (getType() == null ? 43 : getType().hashCode());
+        int result = 59 + getLevel();
+        PitEnchantmentType type = getType();
+        return result * 59 + (type == null ? 43 : type.hashCode());
     }
 
     @Override

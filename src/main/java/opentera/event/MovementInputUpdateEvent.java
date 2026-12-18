@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.util.MovementInput;
 
 public class MovementInputUpdateEvent {
@@ -23,8 +22,10 @@ public class MovementInputUpdateEvent {
         if (this == other) return true;
         if (!(other instanceof MovementInputUpdateEvent)) return false;
         MovementInputUpdateEvent that = (MovementInputUpdateEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getMovementInput(), that.getMovementInput());
+        if (!that.canEqual(this)) return false;
+        MovementInput input = getMovementInput();
+        MovementInput otherInput = that.getMovementInput();
+        return input == null ? otherInput == null : input.equals(otherInput);
     }
 
     @Override

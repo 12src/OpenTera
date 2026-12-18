@@ -1,6 +1,5 @@
 package opentera.event;
 
-import java.util.Objects;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.util.ResourceLocation;
 
@@ -34,9 +33,13 @@ public class CapeEvent {
         if (this == other) return true;
         if (!(other instanceof CapeEvent)) return false;
         CapeEvent that = (CapeEvent) other;
-        return that.canEqual(this)
-                && Objects.equals(getInfo(), that.getInfo())
-                && Objects.equals(getCape(), that.getCape());
+        if (!that.canEqual(this)) return false;
+        NetworkPlayerInfo info = getInfo();
+        NetworkPlayerInfo otherInfo = that.getInfo();
+        if (info == null ? otherInfo != null : !info.equals(otherInfo)) return false;
+        ResourceLocation cape = getCape();
+        ResourceLocation otherCape = that.getCape();
+        return cape == null ? otherCape == null : cape.equals(otherCape);
     }
 
     @Override

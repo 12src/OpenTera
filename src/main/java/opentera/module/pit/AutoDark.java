@@ -7,6 +7,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.InventoryPlayer;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
@@ -117,12 +118,11 @@ public final class AutoDark implements Module {
         }
         active = shouldWear(players);
         blocked = active && (blocked || manualConflict());
-        if (active && !blocked) dark.request(this, -1);
-        else swaps.release(this);
+        if (!active || blocked || !dark.request(this, -1)) swaps.release(this);
     }
 
     private boolean manualConflict() {
-        for (int slot = -2; slot < 9; slot++) {
+        for (int slot = -2; slot < InventoryPlayer.getHotbarSize(); slot++) {
             if (dark.wants(slot) && swaps.hasManualTarget(slot)) return true;
         }
         return false;
@@ -130,6 +130,11 @@ public final class AutoDark implements Module {
 
     private static float health(EntityLivingBase player) {
         return player.getHealth() + player.getAbsorptionAmount();
+    }
+
+    private boolean recentHit(Map<UUID, Integer> hits, UUID player) {
+        Integer last = hits.get(player);
+        return last != null && tick - last <= hitWindow.get();
     }
 
     private boolean shouldWear(List<EntityOtherPlayerMP> players) {
@@ -141,8 +146,8 @@ public final class AutoDark implements Module {
             if (truce.contains(id) || mc.thePlayer.getDistanceToEntity(player) > range.get()) continue;
             boolean listed = enemy.contains(id);
             float hp = health(player);
-            if ((listed || hurtBy.containsKey(id)) && hp > threatHealth.get()) return false;
-            if (!listed && !attacked.containsKey(id)) continue;
+            if ((listed || recentHit(hurtBy, id)) && hp > threatHealth.get()) return false;
+            if (!listed && !recentHit(attacked, id)) continue;
             if (hp >= (active ? threatHealth.get() : targetHealth.get())) continue;
             target |= PitUtils.hasEnchantment(player, PitEnchantmentType.P_ESCAPE_POD)
                     || PitUtils.hasEnchantment(player, PitEnchantmentType.P_PHOENIX);

@@ -10,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
 import net.minecraft.network.play.server.S18PacketEntityTeleport;
 import net.minecraft.scoreboard.ScorePlayerTeam;
+import net.minecraft.scoreboard.Team;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
@@ -44,16 +45,16 @@ public class SpireTracker implements Module {
     private ColorOption deathColor;
     private ColorOption deathOutline;
     private int tick;
-    private boolean active;
+    private volatile boolean active;
     private double previousX;
     private double previousZ;
     private double previousYaw = Double.NaN;
-    private boolean located;
+    private volatile boolean located;
     private double centerX;
     private double centerZ;
     private double floorY;
-    private int floor = -1;
-    private int lastSpawn = -1;
+    private volatile int floor = -1;
+    private volatile int lastSpawn = -1;
 
     @Override
     public String getName() {
@@ -153,8 +154,10 @@ public class SpireTracker implements Module {
     }
 
     public void onName(DisplayNameEvent event) {
-        if (!active || !(event.getPlayer().getTeam() instanceof ScorePlayerTeam)) return;
-        String prefix = ((ScorePlayerTeam) event.getPlayer().getTeam()).getColorPrefix();
+        if (!active) return;
+        Team team = event.getPlayer().getTeam();
+        if (!(team instanceof ScorePlayerTeam)) return;
+        String prefix = ((ScorePlayerTeam) team).getColorPrefix();
         if (prefix.isEmpty()) return;
         String name = event.getName().getFormattedText();
         int index = name.indexOf(prefix);
@@ -220,21 +223,22 @@ public class SpireTracker implements Module {
         double y = packet.getY();
         double z = packet.getZ();
         if (mc.thePlayer.getDistanceSq(x, y, z) < 4) return;
+        double yaw = Math.toRadians(packet.getYaw());
         if (!located) {
-            double yaw = Math.toRadians(packet.getYaw());
             locateCenter(x, z, yaw);
             previousX = x;
             previousZ = z;
             previousYaw = yaw;
             if (!located) return;
         }
-        double radius = radiusAt(x, z);
+        double radius = radius(x - centerX, z - centerZ);
         for (int i = 0; i < RADII.length; i++) {
-            if (Math.abs(RADII[i] - radius) > 0.1) continue;
-            floor = i;
-            floorY = y;
-            lastSpawn = spawnAt(x, y, z);
-            return;
+            if (Math.abs(RADII[i] - radius) <= 0.1) {
+                floor = i;
+                floorY = y;
+                lastSpawn = spawnAt(x, y, z);
+                return;
+            }
         }
     }
 
@@ -254,15 +258,17 @@ public class SpireTracker implements Module {
         }
     }
 
-    private double radiusAt(double x, double z) {
-        double dx = x - centerX;
-        double dz = z - centerZ;
+    private static double radius(double dx, double dz) {
         return Math.sqrt(dx * dx + dz * dz);
     }
 
     private int spawnAt(double x, double y, double z) {
-        if (floor < 0 || y != floorY || Math.abs(radiusAt(x, z) - RADII[floor]) > 0.1) return -1;
-        double index = Math.toDegrees(Math.atan2(z - centerZ, x - centerX)) * 24 / 360;
+        int currentFloor = floor;
+        if (currentFloor < 0 || y != floorY) return -1;
+        double dx = x - centerX;
+        double dz = z - centerZ;
+        if (Math.abs(radius(dx, dz) - RADII[currentFloor]) > 0.1) return -1;
+        double index = Math.toDegrees(Math.atan2(dz, dx)) * 24 / 360;
         long nearest = Math.round(index);
         return Math.abs(index - nearest) > 0.02 ? -1 : (int) ((nearest + 24) % 24);
     }
@@ -275,19 +281,22 @@ public class SpireTracker implements Module {
     }
 
     public void onRender(RenderWorldEvent event) {
-        if (floor < 0 || !showSpawns.get()) return;
-        if (lastSpawn < 0 || !nextOnly.get()) {
-            for (int i = 0; i < 24; i++) drawSpawn(i, false);
+        int currentFloor = floor;
+        if (currentFloor < 0 || !showSpawns.get()) return;
+        int spawn = lastSpawn;
+        if (spawn < 0 || !nextOnly.get()) {
+            for (int i = 0; i < 24; i++) drawSpawn(currentFloor, i, false);
             return;
         }
-        drawSpawn((lastSpawn + 13) % 24, false);
-        if (floor < RADII.length - 1) drawSpawn((lastSpawn + 2) % 24, true);
+        drawSpawn(currentFloor, (spawn + 13) % 24, false);
+        if (currentFloor < RADII.length - 1) drawSpawn(currentFloor, (spawn + 2) % 24, true);
     }
 
-    private void drawSpawn(int index, boolean death) {
+    private void drawSpawn(int currentFloor, int index, boolean death) {
+        double radius = RADII[currentFloor];
         double angle = Math.toRadians(index * 360.0 / 24);
-        double x = centerX + RADII[floor] * Math.cos(angle);
-        double z = centerZ + RADII[floor] * Math.sin(angle);
+        double x = centerX + radius * Math.cos(angle);
+        double z = centerZ + radius * Math.sin(angle);
         AxisAlignedBB box = new AxisAlignedBB(x - 0.5, floorY, z - 0.5, x + 0.5, floorY + 0.15, z + 0.5);
         WorldRenderUtils.fill(box, (death ? deathColor : spawnColor).get());
         WorldRenderUtils.outline(box, 1, (death ? deathOutline : outlineColor).get());

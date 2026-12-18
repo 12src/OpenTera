@@ -163,8 +163,9 @@ public final class CommandDispatcher implements Module {
     }
 
     public void onRenderChat(RenderChatEvent event) {
+        if (!outline.get()) return;
         String start = getPrefix();
-        if (!outline.get() || start.isEmpty() || !event.getInput().startsWith(start)) return;
+        if (start.isEmpty() || !event.getInput().startsWith(start)) return;
         ScaledResolution size = new ScaledResolution(Minecraft.getMinecraft());
         float hue = System.currentTimeMillis() % 2500 / 2500f;
         GuiUtils.rainbowStroke(2, size.getScaledHeight() - 14, size.getScaledWidth() - 4, 12, 0, 1, hue, 255);
@@ -172,9 +173,10 @@ public final class CommandDispatcher implements Module {
 
     public void onPacketSend(PacketSendEvent event) {
         if (!(event.getPacket() instanceof C01PacketChatMessage)) return;
-        String start = prefix.get();
+        C01PacketChatMessage packet = (C01PacketChatMessage) event.getPacket();
+        String start = getPrefix();
         if (start.isEmpty()) return;
-        String message = ((C01PacketChatMessage) event.getPacket()).getMessage();
+        String message = packet.getMessage();
         if (!message.startsWith(start)) return;
 
         event.setCancelled(true);

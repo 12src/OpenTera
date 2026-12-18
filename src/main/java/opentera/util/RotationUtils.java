@@ -35,7 +35,8 @@ public class RotationUtils {
                             box.minY + (box.maxY - box.minY) * (y + 0.5) / 8,
                             box.minZ + (box.maxZ - box.minZ) * (z + 0.5) / 4);
                     double distance = eyes.squareDistanceTo(point);
-                    if (distance < bestDistance && client.theWorld.rayTraceBlocks(eyes, point, false, true, false) == null) {
+                    if (distance >= bestDistance) continue;
+                    if (client.theWorld.rayTraceBlocks(eyes, point, false, true, false) == null) {
                         bestDistance = distance;
                         closest = point;
                     }

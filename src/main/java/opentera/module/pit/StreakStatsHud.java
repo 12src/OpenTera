@@ -19,12 +19,12 @@ import opentera.util.ModuleUtils;
 import opentera.util.PitUtils;
 
 public class StreakStatsHud implements Module {
-    private long started;
-    private long stopped;
-    private int kills;
-    private int assists;
-    private int xp;
-    private double gold;
+    private volatile long started;
+    private volatile long stopped;
+    private volatile int kills;
+    private volatile int assists;
+    private volatile int xp;
+    private volatile double gold;
     private StreakStatsWidget widget;
 
     @Override

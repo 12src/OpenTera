@@ -247,44 +247,62 @@ public final class PacketOrder implements Module {
             resetDispatch();
             return;
         }
-        PacketAction next = action(packet);
-        String error = packet instanceof C02PacketUseEntity ? checkEntity((C02PacketUseEntity) packet) : null;
-        if (error == null && next != null && !allows(dispatched, next)) {
-            StringJoiner previous = new StringJoiner(", ");
-            for (PacketAction entry : dispatched) previous.add(entry.getLabel());
-            error = "sent " + next.getLabel() + (previous.length() == 0
-                    ? " out of order" : " after " + previous + " in one tick");
-        }
+        String error = checkOrder(packet);
         if (error != null) report(error);
+        if (packet instanceof C02PacketUseEntity) recordInteraction((C02PacketUseEntity) packet);
         if (packet instanceof C09PacketHeldItemChange && !changedSlot) {
             changedSlot = true;
         } else {
             changedSlot = false;
             swung = false;
         }
+        PacketAction next = action(packet);
         if (next != null) dispatched.add(next);
+    }
+
+    private String checkOrder(Packet<?> packet) {
+        if (packet instanceof C02PacketUseEntity) {
+            String error = checkEntity((C02PacketUseEntity) packet);
+            if (error != null) return error;
+        }
+        PacketAction next = action(packet);
+        if (next == null || allows(dispatched, next)) return null;
+        StringJoiner previous = new StringJoiner(", ");
+        for (PacketAction entry : dispatched) previous.add(entry.getLabel());
+        return "sent " + next.getLabel() + (previous.length() == 0
+                ? " out of order" : " after " + previous + " in one tick");
+    }
+
+    private Entity resolveTarget(C02PacketUseEntity packet) {
+        return mc.theWorld == null ? null : packet.getEntityFromWorld(mc.theWorld);
     }
 
     private String checkEntity(C02PacketUseEntity packet) {
         if (packet.getAction() == C02PacketUseEntity.Action.ATTACK) {
             return swung ? null : "sent attack without a swing";
         }
-        Entity target = mc.theWorld == null ? null : packet.getEntityFromWorld(mc.theWorld);
+        Entity target = resolveTarget(packet);
         if (target instanceof EntityArmorStand) return null;
-        String error = null;
-        boolean at = packet.getAction() == C02PacketUseEntity.Action.INTERACT_AT;
-        if (at && awaitingInteract) error = "sent interact at without the interact that follows it";
-        else if (!at && !awaitingInteract) error = "sent interact without a preceding interact at";
-        else if (!at && target != null && interactTarget != null && target != interactTarget) {
-            error = "sent interact for a different entity than interact at";
+        if (packet.getAction() == C02PacketUseEntity.Action.INTERACT_AT) {
+            return awaitingInteract ? "sent interact at without the interact that follows it" : null;
         }
-        awaitingInteract = at;
-        interactTarget = at ? target : null;
-        return error;
+        if (!awaitingInteract) return "sent interact without a preceding interact at";
+        if (target != null && interactTarget != null && target != interactTarget) {
+            return "sent interact for a different entity than interact at";
+        }
+        return null;
+    }
+
+    private void recordInteraction(C02PacketUseEntity packet) {
+        if (packet.getAction() == C02PacketUseEntity.Action.ATTACK) return;
+        Entity target = resolveTarget(packet);
+        if (target instanceof EntityArmorStand) return;
+        awaitingInteract = packet.getAction() == C02PacketUseEntity.Action.INTERACT_AT;
+        interactTarget = awaitingInteract ? target : null;
     }
 
     private void report(String error) {
-        while (!errors.isEmpty() && tick - errors.peekFirst() > 1200) errors.removeFirst();
+        while (!errors.isEmpty() && tick - errors.peekFirst() > 1200) errors.pollFirst();
         if (errors.isEmpty() || errors.peekLast() != tick) {
             errors.addLast(tick);
             disconnectPending = errors.size() >= 3 && disconnect.get();
