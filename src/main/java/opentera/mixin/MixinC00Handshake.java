@@ -1,0 +1,20 @@
+package opentera.mixin;
+
+import net.minecraft.network.handshake.client.C00Handshake;
+import opentera.event.HandshakeEvent;
+import opentera.util.ModuleUtils;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+
+@Mixin(C00Handshake.class)
+public class MixinC00Handshake {
+
+    @ModifyArg(method = "writePacketData", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/PacketBuffer;writeString(Ljava/lang/String;)Lnet/minecraft/network/PacketBuffer;"))
+    public String getHandshakeAddress(String address) {
+        HandshakeEvent event = new HandshakeEvent(address);
+        ModuleUtils.events().post(event);
+        return event.getIp();
+    }
+}

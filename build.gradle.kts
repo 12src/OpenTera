@@ -29,6 +29,7 @@ val legacyJavaLauncher = javaToolchains.launcherFor { languageVersion.set(JavaLa
 loom {
     runs {
         named("client") {
+            vmArgs("-Dfml.coreMods.load=opentera.launch.MixinLoaderPlugin")
             programArgs("--tweakClass", "org.spongepowered.asm.launch.MixinTweaker")
             if (SystemUtils.IS_OS_MAC_OSX) {
                 vmArgs.remove("-XstartOnFirstThread")
@@ -82,6 +83,7 @@ tasks.withType<Jar> {
     archiveBaseName.set(modName)
     archiveVersion.set("")
     manifest.attributes.run {
+        this["FMLCorePlugin"] = "opentera.launch.MixinLoaderPlugin"
         this["ForceLoadAsMod"] = "true"
         this["TweakClass"] = "org.spongepowered.asm.launch.MixinTweaker"
     }

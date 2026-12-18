@@ -1,0 +1,53 @@
+package opentera.event;
+
+import java.util.Objects;
+import net.minecraft.entity.Entity;
+
+public class RenderEntityEvent {
+    private final Entity entity;
+    private boolean cancelled;
+
+    public RenderEntityEvent(Entity entity) {
+        this.entity = entity;
+    }
+
+    public Entity getEntity() {
+        return entity;
+    }
+
+    public boolean isCancelled() {
+        return cancelled;
+    }
+
+    public void setCancelled(boolean cancelled) {
+        this.cancelled = cancelled;
+    }
+
+    public boolean canEqual(Object other) {
+        return other instanceof RenderEntityEvent;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) return true;
+        if (!(other instanceof RenderEntityEvent)) return false;
+        RenderEntityEvent that = (RenderEntityEvent) other;
+        return that.canEqual(this)
+                && isCancelled() == that.isCancelled()
+                && Objects.equals(getEntity(), that.getEntity());
+    }
+
+    @Override
+    public int hashCode() {
+        int result = 1;
+        result = result * 59 + (isCancelled() ? 79 : 97);
+        Entity entity = getEntity();
+        result = result * 59 + (entity == null ? 43 : entity.hashCode());
+        return result;
+    }
+
+    @Override
+    public String toString() {
+        return "RenderEntityEvent(entity=" + getEntity() + ", cancelled=" + isCancelled() + ")";
+    }
+}
