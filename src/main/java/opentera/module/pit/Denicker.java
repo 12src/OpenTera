@@ -25,19 +25,20 @@ import net.minecraft.util.EnumChatFormatting;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickEndEvent;
-import opentera.event.DisplayNameEvent;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.TabListEvent;
-import opentera.event.TabNameEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickEndEvent;
+import opentera.event.gui.TabListEvent;
+import opentera.event.gui.TabNameEvent;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.event.player.DisplayNameEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.chat.MessageLevel;
+import opentera.game.chat.MessageUtils;
+import opentera.game.pit.PitMysticItem;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitMysticItem;
-import opentera.util.HypixelUtils;
-import opentera.util.MessageLevel;
-import opentera.util.MessageUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.NetworkUtils;
+import opentera.module.ModuleToggle;
+import opentera.net.NetworkUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -75,20 +76,20 @@ public final class Denicker implements Module {
         ModuleConfigGroup general = config.getOrCreateGroup("General");
         itemLookup = general.addBoolean("Item Lookup", true,
                 "Whether to ask pitpal.rocks who owns a mystic item when the tab list does not leak the account");
-        ModuleUtils.init(config, true, 0, this::enable, this::disable);
+        ModuleToggle.register(config, true, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, ClientTickEndEvent.class, this::update);
-        ModuleUtils.events().register(this, DisplayNameEvent.class, this::display);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receive);
-        ModuleUtils.events().register(this, TabListEvent.class,
+        EventBus.CLIENT.register(this, ClientTickEndEvent.class, this::update);
+        EventBus.CLIENT.register(this, DisplayNameEvent.class, this::display);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::receive);
+        EventBus.CLIENT.register(this, TabListEvent.class,
                 event -> event.setEntries(HypixelUtils.filterDuplicates(event.getEntries())));
-        ModuleUtils.events().register(this, TabNameEvent.class, this::tab);
+        EventBus.CLIENT.register(this, TabNameEvent.class, this::tab);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     public GameProfile resolve(UUID alias) {

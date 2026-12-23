@@ -8,10 +8,11 @@ import opentera.config.DoubleOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.MovementInputUpdateEvent;
+import opentera.event.EventBus;
+import opentera.event.input.MovementInputUpdateEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class SafeWalk implements Module {
     private IntOption minPitch;
@@ -39,15 +40,15 @@ public class SafeWalk implements Module {
                 "How far down you have to look for it to kick in");
         edgeTolerance = general.addDouble("Edge Tolerance", 0.1, 0.1, 0.3, 2, "b",
                 "How far ahead of your current motion it looks for ground");
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, MovementInputUpdateEvent.class, this::onInput);
+        EventBus.CLIENT.register(this, MovementInputUpdateEvent.class, this::onInput);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     public boolean hasGroundAhead(MovementInput input) {

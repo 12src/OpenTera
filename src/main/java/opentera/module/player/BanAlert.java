@@ -9,14 +9,15 @@ import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.network.play.server.S38PacketPlayerListItem;
 import net.minecraft.util.EnumChatFormatting;
 import opentera.config.ModuleConfig;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.PacketReceiveEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.chat.MessageLevel;
+import opentera.game.chat.MessageUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.HypixelUtils;
-import opentera.util.MessageLevel;
-import opentera.util.MessageUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class BanAlert implements Module {
     private final Queue<PlayerRemoval> removals = new ConcurrentLinkedQueue<>();
@@ -39,16 +40,16 @@ public class BanAlert implements Module {
 
     @Override
     public void init(ModuleConfig config) {
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::onTick);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onReceive);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::onReceive);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         removals.clear();
         delay = 0;
     }

@@ -9,11 +9,12 @@ import net.minecraft.util.EnumChatFormatting;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.PacketReceiveEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.network.PacketReceiveEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class AutoQuickMaths implements Module {
     private static final Pattern CHALLENGE = Pattern.compile("QUICK MATHS! Solve: (.+)");
@@ -47,16 +48,16 @@ public class AutoQuickMaths implements Module {
         ModuleConfigGroup general = config.getOrCreateGroup("General");
         minDelay = general.addInt("Min Delay", 10, 0, 100, " t", "Shortest wait before the answer is sent");
         maxDelay = general.addInt("Max Delay", 30, 0, 100, " t", "Longest wait before the answer is sent");
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::onTick);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onPacket);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::onPacket);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         answer = null;
     }
 

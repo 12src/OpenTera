@@ -5,12 +5,13 @@ import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ResourceLocation;
 import opentera.config.ModuleConfig;
-import opentera.event.SoundPlayEvent;
+import opentera.event.EventBus;
+import opentera.event.client.SoundPlayEvent;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitMysticItem;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitEnchantmentType;
-import opentera.pit.PitMysticItem;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class StereoDisabler implements Module {
     @Override
@@ -30,15 +31,15 @@ public class StereoDisabler implements Module {
 
     @Override
     public void init(ModuleConfig config) {
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, SoundPlayEvent.class, this::onSound);
+        EventBus.CLIENT.register(this, SoundPlayEvent.class, this::onSound);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     public void onSound(SoundPlayEvent event) {

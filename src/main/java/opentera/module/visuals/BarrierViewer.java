@@ -16,15 +16,16 @@ import opentera.config.BooleanOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.BarrierRenderEvent;
-import opentera.event.BarrierSideRenderEvent;
-import opentera.event.BlockUpdateEvent;
-import opentera.event.ChunkLoadEvent;
-import opentera.event.ChunkUnloadEvent;
-import opentera.event.ClientTickStartEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.render.BarrierRenderEvent;
+import opentera.event.render.BarrierSideRenderEvent;
+import opentera.event.world.BlockUpdateEvent;
+import opentera.event.world.ChunkLoadEvent;
+import opentera.event.world.ChunkUnloadEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class BarrierViewer implements Module {
     private final Set<BlockPos> sections = new HashSet<>();
@@ -58,22 +59,22 @@ public class BarrierViewer implements Module {
         radius = general.addInt("Radius", 32, 8, 64, " b", "How far a barrier may be while Nearby Only is on");
         nearbyOnly.observe(value -> rebuildAll());
         radius.observe(value -> rebuildAll());
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, BarrierRenderEvent.class, event -> event.setState(glass));
-        ModuleUtils.events().register(this, BarrierSideRenderEvent.class, this::onSideRender);
-        ModuleUtils.events().register(this, BlockUpdateEvent.class, this::onBlockUpdate);
-        ModuleUtils.events().register(this, ChunkLoadEvent.class, event -> scanChunk(event.getChunk()));
-        ModuleUtils.events().register(this, ChunkUnloadEvent.class, event -> forgetChunk(event.getChunk()));
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, BarrierRenderEvent.class, event -> event.setState(glass));
+        EventBus.CLIENT.register(this, BarrierSideRenderEvent.class, this::onSideRender);
+        EventBus.CLIENT.register(this, BlockUpdateEvent.class, this::onBlockUpdate);
+        EventBus.CLIENT.register(this, ChunkLoadEvent.class, event -> scanChunk(event.getChunk()));
+        EventBus.CLIENT.register(this, ChunkUnloadEvent.class, event -> forgetChunk(event.getChunk()));
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::onTick);
         scanWorld();
         rebuildAll();
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         rebuildAll();
         sections.clear();
     }

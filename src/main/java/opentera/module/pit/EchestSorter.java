@@ -18,15 +18,16 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.Vec3;
 import opentera.config.ModuleConfig;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.RenderScreenEvent;
+import opentera.event.EventBus;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.event.render.RenderScreenEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.RotationUtils;
+import opentera.game.pit.PitItemType;
+import opentera.game.pit.PitMysticItem;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitItemType;
-import opentera.pit.PitMysticItem;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.RotationUtils;
+import opentera.module.ModuleToggle;
 
 public class EchestSorter implements Module {
     private volatile S30PacketWindowItems pending;
@@ -49,16 +50,16 @@ public class EchestSorter implements Module {
 
     @Override
     public void init(ModuleConfig config) {
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onReceive);
-        ModuleUtils.events().register(this, RenderScreenEvent.class, this::onRender);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::onReceive);
+        EventBus.CLIENT.register(this, RenderScreenEvent.class, this::onRender);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         pending = null;
     }
 

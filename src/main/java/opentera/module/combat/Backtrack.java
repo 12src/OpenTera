@@ -21,19 +21,19 @@ import opentera.config.DoubleOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.AttackEntityEvent;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.PlayerTickStartEvent;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.event.player.AttackEntityEvent;
+import opentera.event.player.PlayerTickStartEvent;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.RotationUtils;
+import opentera.game.pit.PitUtils;
 import opentera.mixin.AccessorMinecraft;
 import opentera.module.Category;
 import opentera.module.Module;
+import opentera.module.ModuleToggle;
 import opentera.module.player.Blink;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.RotationUtils;
-import opentera.util.TargetUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.render.WorldRenderUtils;
 
 public final class Backtrack implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -111,18 +111,18 @@ public final class Backtrack implements Module {
                 "Colour of the edges of the box");
         outlineWidth = esp.addDouble("Outline Width", 2.0, 1, 5.0, 1, " px",
                 "How thick the edges of the box are");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, AttackEntityEvent.class, this::attack);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, -1, this::receive);
-        ModuleUtils.events().register(this, PlayerTickStartEvent.class, this::tick);
-        ModuleUtils.events().register(this, RenderWorldEvent.class, this::render);
+        EventBus.CLIENT.register(this, AttackEntityEvent.class, this::attack);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, -1, this::receive);
+        EventBus.CLIENT.register(this, PlayerTickStartEvent.class, this::tick);
+        EventBus.CLIENT.register(this, RenderWorldEvent.class, this::render);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         release();
         target = null;
         clearPosition();
@@ -239,7 +239,7 @@ public final class Backtrack implements Module {
 
     private void tick(PlayerTickStartEvent event) {
         EntityLivingBase next = resolve();
-        if (next != target || ModuleUtils.enabled(blink).get()) {
+        if (next != target || ModuleToggle.enabled(blink).get()) {
             release();
             exhausted = false;
             clearPosition();

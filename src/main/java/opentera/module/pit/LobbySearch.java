@@ -12,15 +12,15 @@ import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
 import opentera.config.StringOption;
-import opentera.event.ClientTickStartEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.chat.MessageLevel;
+import opentera.game.chat.MessageUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.ProfileList;
-import opentera.ui.LobbySearchScreen;
-import opentera.util.HypixelUtils;
-import opentera.util.MessageLevel;
-import opentera.util.MessageUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.profile.ProfileList;
 
 public final class LobbySearch implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -86,17 +86,17 @@ public final class LobbySearch implements Module {
                 "How many players on the enemy or watch list the lobby may hold at most");
         minPlayerCount = streak.addInt("Min Player Count", 40, 1, 100, "",
                 "How many players the lobby has to hold at least");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
         matched = false;
         playerCount = enemyCount = elapsed = 0;
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::update);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::update);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         if (mc.currentScreen instanceof LobbySearchScreen) mc.displayGuiScreen(null);
     }
 
@@ -106,7 +106,7 @@ public final class LobbySearch implements Module {
     }
 
     public void stop() {
-        ModuleUtils.enabled(this).set(false);
+        ModuleToggle.enabled(this).set(false);
     }
 
     public String status() {

@@ -14,10 +14,10 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import opentera.config.BooleanOption;
-import opentera.font.TeraFont;
-import opentera.pit.PitEnchantment;
-import opentera.pit.PitMysticItem;
-import opentera.util.PitUtils;
+import opentera.game.pit.PitEnchantment;
+import opentera.game.pit.PitMysticItem;
+import opentera.game.pit.PitUtils;
+import opentera.render.font.TeraFont;
 
 public class ItemWidget extends Widget {
     private static final List<ItemStack> PREVIEW = Collections.singletonList(new ItemStack(Items.diamond_sword));

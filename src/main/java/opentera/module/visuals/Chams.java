@@ -7,20 +7,19 @@ import net.minecraft.client.renderer.GlStateManager;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.RenderPlayerEndEvent;
-import opentera.event.RenderPlayerStartEvent;
+import opentera.event.EventBus;
+import opentera.event.render.RenderPlayerEndEvent;
+import opentera.event.render.RenderPlayerStartEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.ProfileList;
-import opentera.pit.PitEnchantmentType;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.profile.PlayerLists;
 
 public final class Chams implements Module {
-    private final ProfileList enemy;
-    private final ProfileList watch;
-    private final ProfileList truce;
+    private final PlayerLists lists;
     private BooleanOption showEnemies;
     private BooleanOption showWatched;
     private BooleanOption showTruces;
@@ -33,10 +32,8 @@ public final class Chams implements Module {
     private BooleanOption showOthers;
     private BooleanOption hideSpawn;
 
-    public Chams(ProfileList enemy, ProfileList watch, ProfileList truce) {
-        this.enemy = enemy;
-        this.watch = watch;
-        this.truce = truce;
+    public Chams(PlayerLists lists) {
+        this.lists = lists;
     }
 
     @Override
@@ -79,16 +76,16 @@ public final class Chams implements Module {
                 "Whether to draw players on neither list through walls");
         hideSpawn = general.addBoolean("Hide In Spawn", true,
                 "Whether to drop players standing inside the Pit spawn");
-        ModuleUtils.init(config, true, 0, this::enable, () -> ModuleUtils.events().unregister(this));
+        ModuleToggle.register(config, true, 0, this::enable, () -> EventBus.CLIENT.unregister(this));
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, RenderPlayerStartEvent.class, event -> {
+        EventBus.CLIENT.register(this, RenderPlayerStartEvent.class, event -> {
             if (!visible(event.getPlayer())) return;
             GlStateManager.enablePolygonOffset();
             GlStateManager.doPolygonOffset(1, -2500000);
         });
-        ModuleUtils.events().register(this, RenderPlayerEndEvent.class, event -> {
+        EventBus.CLIENT.register(this, RenderPlayerEndEvent.class, event -> {
             if (!visible(event.getPlayer())) return;
             GlStateManager.doPolygonOffset(1, 2500000);
             GlStateManager.disablePolygonOffset();
@@ -105,9 +102,9 @@ public final class Chams implements Module {
         if (showStreaks.get() && PitUtils.onStreak(player)) return true;
         UUID id = player.getUniqueID();
         if (showNicked.get() && HypixelUtils.isSyntheticId(id)) return true;
-        if (enemy.contains(id)) return showEnemies.get();
-        if (watch.contains(id)) return showWatched.get();
-        if (truce.contains(id)) return showTruces.get();
+        if (lists.enemy.contains(id)) return showEnemies.get();
+        if (lists.watch.contains(id)) return showWatched.get();
+        if (lists.truce.contains(id)) return showTruces.get();
         return showOthers.get();
     }
 }

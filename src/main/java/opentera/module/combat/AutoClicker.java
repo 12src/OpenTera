@@ -7,13 +7,14 @@ import opentera.config.DoubleOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.InputUpdateStartEvent;
+import opentera.event.EventBus;
+import opentera.event.input.InputUpdateStartEvent;
+import opentera.game.pit.PitUtils;
 import opentera.mixin.AccessorKeyBinding;
 import opentera.mixin.AccessorMinecraft;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.ModuleToggle;
 
 public final class AutoClicker implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -56,15 +57,15 @@ public final class AutoClicker implements Module {
                 "Whether the attack key has to be held down");
         weaponOnly = general.addBoolean("Weapon Only", false,
                 "Whether to click only while holding a melee weapon");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, InputUpdateStartEvent.class, this::input);
+        EventBus.CLIENT.register(this, InputUpdateStartEvent.class, this::input);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     @Override

@@ -21,29 +21,28 @@ import opentera.config.ColorOption;
 import opentera.config.DoubleOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.DisplayNameEvent;
-import opentera.event.RenderLabelEvent;
-import opentera.event.RenderNameEvent;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.player.DisplayNameEvent;
+import opentera.event.render.RenderLabelEvent;
+import opentera.event.render.RenderNameEvent;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitItemType;
+import opentera.game.pit.PitMysticItem;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.ProfileList;
+import opentera.module.ModuleToggle;
 import opentera.module.combat.Focus;
-import opentera.module.pit.PinTimer;
-import opentera.module.pit.VenomTimer;
-import opentera.pit.PitItemType;
-import opentera.pit.PitMysticItem;
-import opentera.util.GuiUtils;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.module.pit.tracking.PinTimer;
+import opentera.module.pit.tracking.VenomTimer;
+import opentera.module.profile.PlayerLists;
+import opentera.render.GuiUtils;
+import opentera.render.WorldRenderUtils;
 import org.lwjgl.opengl.GL11;
 
 public final class Nametag implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
-    private final ProfileList enemy;
-    private final ProfileList watch;
-    private final ProfileList truce;
+    private final PlayerLists lists;
     private final Focus focus;
     private final VenomTimer venom;
     private final PinTimer pins;
@@ -68,10 +67,8 @@ public final class Nametag implements Module {
     private final List<NametagLabel> labels = new ArrayList<>();
     private final Set<Entity> seen = new HashSet<>();
 
-    public Nametag(ProfileList enemy, ProfileList watch, ProfileList truce, Focus focus, VenomTimer venom, PinTimer pins) {
-        this.enemy = enemy;
-        this.watch = watch;
-        this.truce = truce;
+    public Nametag(PlayerLists lists, Focus focus, VenomTimer venom, PinTimer pins) {
+        this.lists = lists;
         this.focus = focus;
         this.venom = venom;
         this.pins = pins;
@@ -134,26 +131,26 @@ public final class Nametag implements Module {
                 "Whether enchantments that rarely decide a fight are listed too");
         mysticOffset = mystics.addDouble("Mystic Offset", 0.3, 0, 1.5, 2, "",
                 "How far above the nametag the first line sits");
-        ModuleUtils.init(config, true, 0, this::enable, this::disable);
+        ModuleToggle.register(config, true, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, DisplayNameEvent.class, this::name);
-        ModuleUtils.events().register(this, RenderLabelEvent.class, this::label);
-        ModuleUtils.events().register(this, RenderNameEvent.class, this::range);
-        ModuleUtils.events().register(this, RenderWorldEvent.class, this::render);
+        EventBus.CLIENT.register(this, DisplayNameEvent.class, this::name);
+        EventBus.CLIENT.register(this, RenderLabelEvent.class, this::label);
+        EventBus.CLIENT.register(this, RenderNameEvent.class, this::range);
+        EventBus.CLIENT.register(this, RenderWorldEvent.class, this::render);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         labels.clear();
         seen.clear();
     }
 
     private int border(Entity entity) {
         UUID id = entity.getUniqueID();
-        if (outlineTruces.get() && truce.contains(id)) return truceOutlineColor.get();
-        if (outlineEnemies.get() && enemy.contains(id) || outlineWatched.get() && watch.contains(id)) {
+        if (outlineTruces.get() && lists.truce.contains(id)) return truceOutlineColor.get();
+        if (outlineEnemies.get() && lists.enemy.contains(id) || outlineWatched.get() && lists.watch.contains(id)) {
             return enemyOutlineColor.get();
         }
         return 0;

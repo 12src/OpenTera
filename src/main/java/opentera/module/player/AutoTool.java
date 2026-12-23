@@ -13,16 +13,18 @@ import net.minecraft.util.MovingObjectPosition;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.MouseAction;
-import opentera.event.MouseActionEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.input.MouseAction;
+import opentera.event.input.MouseActionEvent;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
+import opentera.module.ModuleToggle;
 import opentera.module.combat.KillAura;
-import opentera.module.pit.DarkSwap;
-import opentera.module.pit.ItemSwap;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.pit.swap.DarkSwap;
+import opentera.module.pit.swap.ItemSwap;
+import opentera.module.pit.swap.SwapItems;
 
 public final class AutoTool implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -64,17 +66,17 @@ public final class AutoTool implements Module {
                 "Whether a tool deeper in the inventory is swapped into the slot you hold");
         ignoreInteractive = general.addBoolean("Ignore Interactive", true,
                 "Whether blocks you open, like an ender chest, are left alone");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::selectWeapon);
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::restore);
-        ModuleUtils.events().register(this, MouseActionEvent.class, this::mouse);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::selectWeapon);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::restore);
+        EventBus.CLIENT.register(this, MouseActionEvent.class, this::mouse);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         previous = -1;
     }
 
@@ -121,7 +123,7 @@ public final class AutoTool implements Module {
         int current = inventory.currentItem;
         if (items.hasManualTarget(current)) return false;
         dark.relinquish(current);
-        items.equip(current, ItemSwap.identity(mc.thePlayer.inventory.mainInventory[slot]));
+        items.equip(current, SwapItems.identity(mc.thePlayer.inventory.mainInventory[slot]));
         return true;
     }
 

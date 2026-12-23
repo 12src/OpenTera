@@ -14,24 +14,23 @@ import opentera.config.ColorOption;
 import opentera.config.DoubleOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitMysticItem;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.ProfileList;
-import opentera.pit.PitEnchantmentType;
-import opentera.pit.PitMysticItem;
-import opentera.util.GuiUtils;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.profile.PlayerLists;
+import opentera.render.GuiUtils;
+import opentera.render.WorldRenderUtils;
 import org.lwjgl.opengl.GL11;
 
 public final class Tracers implements Module {
     private static final Minecraft CLIENT = Minecraft.getMinecraft();
-    private final ProfileList enemy;
-    private final ProfileList watch;
-    private final ProfileList truce;
+    private final PlayerLists lists;
     private DoubleOption lineWidth;
     private ColorOption truceColor;
     private BooleanOption recolorSpawn;
@@ -45,10 +44,8 @@ public final class Tracers implements Module {
     private BooleanOption hideIron;
     private BooleanOption hideNaked;
 
-    public Tracers(ProfileList enemy, ProfileList watch, ProfileList truce) {
-        this.enemy = enemy;
-        this.watch = watch;
-        this.truce = truce;
+    public Tracers(PlayerLists lists) {
+        this.lists = lists;
     }
 
     @Override
@@ -95,19 +92,19 @@ public final class Tracers implements Module {
                 "Whether to drop players wearing iron or chainmail armour and no mystic pants");
         hideNaked = filters.addBoolean("Hide Naked", false,
                 "Whether to drop players missing a piece of armour and wearing no mystic pants");
-        ModuleUtils.init(config, true, 0,
-                () -> ModuleUtils.events().register(this, RenderWorldEvent.class, this::render),
-                () -> ModuleUtils.events().unregister(this));
+        ModuleToggle.register(config, true, 0,
+                () -> EventBus.CLIENT.register(this, RenderWorldEvent.class, this::render),
+                () -> EventBus.CLIENT.unregister(this));
     }
 
     private int color(EntityOtherPlayerMP player) {
         UUID id = player.getUniqueID();
-        boolean hostile = (showEnemies.get() && enemy.contains(id)) || (showWatched.get() && watch.contains(id));
+        boolean hostile = (showEnemies.get() && lists.enemy.contains(id)) || (showWatched.get() && lists.watch.contains(id));
         if (hostile && (!venomOnly.get() || PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM))) {
             double distance = player.getDistanceToEntity(CLIENT.getRenderViewEntity());
             return GuiUtils.redToGreen((float) (distance / 54));
         }
-        return showTruces.get() && truce.contains(id) ? truceColor.get() : 0;
+        return showTruces.get() && lists.truce.contains(id) ? truceColor.get() : 0;
     }
 
     private boolean hidden(EntityOtherPlayerMP player) {

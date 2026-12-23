@@ -11,9 +11,9 @@ import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
 import opentera.module.Category;
 import opentera.module.Module;
+import opentera.module.ModuleToggle;
 import opentera.ui.ItemWidget;
 import opentera.ui.WidgetUtils;
-import opentera.util.ModuleUtils;
 
 public class ArmorHud implements Module {
     private BooleanOption hand;
@@ -51,7 +51,7 @@ public class ArmorHud implements Module {
                 "Whether to draw the armour HUD with Minecraft's own font");
         widget = new ItemWidget("Armor", vanilla, this::equipment, true);
         WidgetUtils.register(config, group, widget, "Perk", Anchor.RIGHT_CENTER, Anchor.LEFT_CENTER, 16, 0, false);
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {

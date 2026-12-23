@@ -2,8 +2,9 @@ package opentera.ui;
 
 import java.awt.Color;
 import opentera.config.ColorOption;
-import opentera.font.TeraFont;
-import opentera.util.GuiUtils;
+import opentera.render.GuiUtils;
+import opentera.render.GuiViewport;
+import opentera.render.font.TeraFont;
 import org.lwjgl.input.Keyboard;
 
 public class ColorPicker {
@@ -27,8 +28,8 @@ public class ColorPicker {
 
     public ColorPicker(ColorOption option, float x, float y) {
         this.option = option;
-        this.x = GuiUtils.clamp(x, 8, Math.max(8, ClickGuiState.width - WIDTH - 8));
-        this.y = GuiUtils.clamp(y, 8, Math.max(8, ClickGuiState.height - HEIGHT - 8));
+        this.x = GuiUtils.clamp(x, 8, Math.max(8, GuiViewport.width() - WIDTH - 8));
+        this.y = GuiUtils.clamp(y, 8, Math.max(8, GuiViewport.height() - HEIGHT - 8));
         int color = option.get();
         readColor(color);
         hex = new TeraTextField(TeraFont.mono(11.5f), 9);
@@ -77,7 +78,7 @@ public class ColorPicker {
         updateDrag(mouseX, mouseY);
         GuiUtils.shadow(x, y, WIDTH, HEIGHT, 12, 100, 44, GuiUtils.withAlpha(Theme.SHADOW, 184));
         GuiUtils.roundedRect(x, y, WIDTH, HEIGHT, 12, Theme.DARK_PANEL);
-        GuiUtils.stroke(x, y, WIDTH, HEIGHT, 12, 1, Theme.WHITE_1F);
+        GuiUtils.stroke(x, y, WIDTH, HEIGHT, 12, 1, Theme.BORDER);
         drawSquare();
         drawHue();
         drawAlpha();
@@ -90,7 +91,7 @@ public class ColorPicker {
         GuiUtils.rect(left, top, SQUARE, SQUARE, Color.HSBtoRGB(hue / 360, 1, 1));
         GuiUtils.gradient(left, top, SQUARE, SQUARE, -1, 0xffffff, 0xffffff, -1);
         GuiUtils.gradient(left, top, SQUARE, SQUARE, 0, 0, 0xff000000, 0xff000000);
-        GuiUtils.stroke(left, top, SQUARE, SQUARE, 0, 1, Theme.WHITE_24);
+        GuiUtils.stroke(left, top, SQUARE, SQUARE, 0, 1, Theme.STRONG_BORDER);
         float cx = left + saturation * SQUARE;
         float cy = top + (1 - brightness) * SQUARE;
         GuiUtils.stroke(cx - 5, cy - 5, 10, 10, 5, 1.5, 0xff000000);
@@ -125,7 +126,7 @@ public class ColorPicker {
     }
 
     private void drawBarMarker(float left, float markerY) {
-        GuiUtils.stroke(left, squareY(), BAR, SQUARE, 0, 1, Theme.WHITE_24);
+        GuiUtils.stroke(left, squareY(), BAR, SQUARE, 0, 1, Theme.STRONG_BORDER);
         GuiUtils.rect(left - 2, markerY - 1.5f, BAR + 4, 3, -1);
     }
 
@@ -133,8 +134,8 @@ public class ColorPicker {
         float left = x + PADDING;
         float top = squareY() + SQUARE + GAP;
         float width = WIDTH - 2 * PADDING;
-        GuiUtils.roundedRect(left, top, width, INPUT_HEIGHT, 8, Theme.BLACK_4D);
-        GuiUtils.stroke(left, top, width, INPUT_HEIGHT, 8, 1, hex.isFocused() ? Theme.accent(128) : Theme.WHITE_1C);
+        GuiUtils.roundedRect(left, top, width, INPUT_HEIGHT, 8, Theme.INPUT_BACKGROUND);
+        GuiUtils.stroke(left, top, width, INPUT_HEIGHT, 8, 1, hex.isFocused() ? Theme.accent(128) : Theme.INPUT_BORDER);
         hex.setBounds(left + 10, top, width - 20, INPUT_HEIGHT);
         hex.drawTextBox();
     }

@@ -11,6 +11,9 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 public class EventBus {
+    // Mixins can post events before Forge calls the mod's initialization handler.
+    public static final EventBus CLIENT = new EventBus();
+
     private static final Logger LOGGER = LogManager.getLogger(EventBus.class);
     private static final Comparator<EventListener<?>> BY_PRIORITY = Comparator.comparingInt(EventListener<?>::priority).reversed();
 

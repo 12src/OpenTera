@@ -6,7 +6,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.minecraft.util.EnumChatFormatting;
-import opentera.util.MessageLevel;
+import opentera.game.chat.MessageLevel;
 
 public class SubCommand extends ClientCommand {
     private final List<CommandDetails> subCommands;

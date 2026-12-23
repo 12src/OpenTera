@@ -6,11 +6,12 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.ChatAllowedCharacters;
 import opentera.config.BooleanOption;
-import opentera.config.ConfigStore;
-import opentera.font.TeraFont;
 import opentera.module.Module;
-import opentera.util.GuiUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.Modules;
+import opentera.render.GuiUtils;
+import opentera.render.GuiViewport;
+import opentera.render.font.TeraFont;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.input.Keyboard;
@@ -41,15 +42,9 @@ public class ClickGuiScreen extends GuiScreen {
     public void onGuiClosed() {
         Keyboard.enableRepeatEvents(false);
         ClickGuiState.keyCapture.finish();
-        BooleanOption enabled = ModuleUtils.enabled(ClickGuiState.module);
+        BooleanOption enabled = ModuleToggle.enabled(ClickGuiState.module);
         if (enabled != null && enabled.get()) enabled.set(false);
-        if (!ClickGuiState.module.getAutoSave().get()) return;
-        ConfigStore store = ModuleUtils.store();
-        try {
-            store.save(ModuleUtils.config(), store.getActiveName());
-        } catch (IOException failure) {
-            LOGGER.error("Failed to save default config", failure);
-        }
+        ClickGuiState.saveIfEnabled(LOGGER);
     }
 
     @Override
@@ -67,7 +62,7 @@ public class ClickGuiScreen extends GuiScreen {
         drawGradientRect(0, 0, width, height, GuiUtils.withAlpha(0xc0101010, (int) (192 * fade)),
                 GuiUtils.withAlpha(0xd0101010, (int) (208 * fade)));
 
-        float scale = ClickGuiState.scale;
+        float scale = GuiViewport.scale();
         double x = mouseX / scale;
         double y = mouseY / scale;
         GlStateManager.pushMatrix();
@@ -89,7 +84,7 @@ public class ClickGuiScreen extends GuiScreen {
     private static void blurPalette(Palette palette) {
         float scale = palette.getScale();
         GuiUtils.blur(palette.x, palette.y, palette.width * scale, palette.updateHeight() * scale,
-                14 * scale, 5, ClickGuiState.scale);
+                14 * scale, 5, GuiViewport.scale());
     }
 
     private static int topWindowAt(List<GuiWindow> windows, double x, double y) {
@@ -116,7 +111,7 @@ public class ClickGuiScreen extends GuiScreen {
     }
 
     private static float footerCenter() {
-        return ClickGuiState.height - FOOTER_MARGIN - RESET_HEIGHT / 2;
+        return GuiViewport.height() - FOOTER_MARGIN - RESET_HEIGHT / 2;
     }
 
     private static float resetLeft(TeraFont font) {
@@ -140,22 +135,12 @@ public class ClickGuiScreen extends GuiScreen {
         float left = searchLeft();
         float width = searchWidth();
         boolean hover = !active && GuiUtils.contains(mouseX, mouseY, left, SEARCH_TOP, width, SEARCH_HEIGHT);
-        int fill = active ? Theme.accent(31) : hover ? Theme.WHITE_1A : 0x0dffffff;
+        int fill = active ? Theme.accent(31) : hover ? Theme.CONTROL_HOVER : 0x0dffffff;
         GuiUtils.roundedRect(left, SEARCH_TOP, width, SEARCH_HEIGHT, 8, fill);
-        GuiUtils.stroke(left, SEARCH_TOP, width, SEARCH_HEIGHT, 8, 1, active ? Theme.accent(102) : Theme.WHITE_1A);
+        GuiUtils.stroke(left, SEARCH_TOP, width, SEARCH_HEIGHT, 8, 1, active ? Theme.accent(102) : Theme.SUBTLE_BORDER);
         int color = active ? Theme.accent() : 0x66ffffff;
-        drawSearchIcon(left + 8 + 6, center, 12, color);
+        GuiUtils.searchIcon(left + 8 + 6, center, 12, 12 * 0.1f, color);
         TeraFont.sans(11.5f).drawMiddle(SEARCH, left + 8 + 19, center, color);
-    }
-
-    private static void drawSearchIcon(float centerX, float centerY, float size, int color) {
-        float radius = size * 0.3f;
-        float left = centerX - size / 2;
-        float top = centerY - size / 2;
-        float weight = size * 0.1f;
-        GuiUtils.stroke(left, top, radius * 2, radius * 2, radius, weight, color);
-        GuiUtils.line(left + radius * 1.55f, top + radius * 1.55f,
-                centerX + size / 2, centerY + size / 2, weight, color);
     }
 
     private static void drawFooter(double mouseX, double mouseY) {
@@ -167,35 +152,35 @@ public class ClickGuiScreen extends GuiScreen {
         float top = center - RESET_HEIGHT / 2;
         float width = resetWidth(font);
         boolean hover = GuiUtils.contains(mouseX, mouseY, left, top, width, RESET_HEIGHT);
-        GuiUtils.roundedRect(left, top, width, RESET_HEIGHT, 5, hover ? Theme.WHITE_1A : Theme.ROW_HOVER);
-        GuiUtils.stroke(left, top, width, RESET_HEIGHT, 5, 1, Theme.WHITE_1A);
+        GuiUtils.roundedRect(left, top, width, RESET_HEIGHT, 5, hover ? Theme.CONTROL_HOVER : Theme.ROW_HOVER);
+        GuiUtils.stroke(left, top, width, RESET_HEIGHT, 5, 1, Theme.SUBTLE_BORDER);
         font.drawCentered(RESET, left + width / 2, center, 0x8cffffff);
 
         int count = 0;
-        for (Module module : ModuleUtils.modules()) {
-            BooleanOption enabled = ModuleUtils.enabled(module);
+        for (Module module : Modules.all()) {
+            BooleanOption enabled = ModuleToggle.enabled(module);
             if (enabled != null && enabled.get()) count++;
         }
-        String status = count + " enabled · " + ModuleUtils.modules().size() + " modules";
-        font.drawRight(status, ClickGuiState.width - Theme.PANEL_MARGIN, center, Theme.accent());
+        String status = count + " enabled · " + Modules.all().size() + " modules";
+        font.drawRight(status, GuiViewport.width() - Theme.PANEL_MARGIN, center, Theme.accent());
     }
 
     private static void drawTooltip() {
         Tooltip tip = ClickGuiState.getTooltip();
         if (tip == null) return;
         TeraFont font = TeraFont.sans(11);
-        float width = Theme.TOOLTIP_WIDTH;
+        float width = 252;
         List<String> lines = font.wrap(tip.text, width - 22);
         float lineHeight = 16.5f;
         float height = 18 + lines.size() * lineHeight;
-        float x = GuiUtils.clamp(tip.x, 8, Math.max(8, ClickGuiState.width - width - 8));
-        float y = GuiUtils.clamp(tip.up ? tip.y - height : tip.y, 8, Math.max(8, ClickGuiState.height - height - 8));
+        float x = GuiUtils.clamp(tip.x, 8, Math.max(8, GuiViewport.width() - width - 8));
+        float y = GuiUtils.clamp(tip.up ? tip.y - height : tip.y, 8, Math.max(8, GuiViewport.height() - height - 8));
         GuiUtils.shadow(x, y, width, height, 9, 38, 16, GuiUtils.withAlpha(Theme.SHADOW, 168));
-        GuiUtils.roundedRect(x, y, width, height, 9, Theme.DARK_SURFACE);
-        GuiUtils.stroke(x, y, width, height, 9, 1, Theme.WHITE_24);
+        GuiUtils.roundedRect(x, y, width, height, 9, 0xf708090d);
+        GuiUtils.stroke(x, y, width, height, 9, 1, Theme.STRONG_BORDER);
         float top = y + 9;
         for (String line : lines) {
-            font.drawMiddle(line, x + 11, top + lineHeight / 2, Theme.WHITE_B8);
+            font.drawMiddle(line, x + 11, top + lineHeight / 2, 0xb8ffffff);
             top += lineHeight;
         }
     }
@@ -203,8 +188,8 @@ public class ClickGuiScreen extends GuiScreen {
     @Override
     public void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
         if (ClickGuiState.keyCapture.mouseClicked(button)) return;
-        double x = mouseX / ClickGuiState.scale;
-        double y = mouseY / ClickGuiState.scale;
+        double x = mouseX / GuiViewport.scale();
+        double y = mouseY / GuiViewport.scale();
         ClickGuiState.keyCapture.finish();
         if (ClickGuiState.colorPicker != null) {
             if (!ClickGuiState.colorPicker.mouseClicked(x, y, button)) {
@@ -242,8 +227,8 @@ public class ClickGuiScreen extends GuiScreen {
         super.handleMouseInput();
         int delta = Mouse.getEventDWheel();
         if (delta == 0) return;
-        double x = Mouse.getEventX() * width / (double) mc.displayWidth / ClickGuiState.scale;
-        double y = (height - Mouse.getEventY() * height / (double) mc.displayHeight - 1) / ClickGuiState.scale;
+        double x = Mouse.getEventX() * width / (double) mc.displayWidth / GuiViewport.scale();
+        double y = (height - Mouse.getEventY() * height / (double) mc.displayHeight - 1) / GuiViewport.scale();
         for (GuiWindow window : ClickGuiState.windows(true)) {
             if (window.contains(x, y)) {
                 window.scroll(Integer.signum(delta));

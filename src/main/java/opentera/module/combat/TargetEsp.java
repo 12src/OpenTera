@@ -4,8 +4,8 @@ import net.minecraft.util.AxisAlignedBB;
 import opentera.config.BooleanOption;
 import opentera.config.ColorOption;
 import opentera.config.DoubleOption;
-import opentera.event.RenderWorldEvent;
-import opentera.util.WorldRenderUtils;
+import opentera.event.render.RenderWorldEvent;
+import opentera.render.WorldRenderUtils;
 
 final class TargetEsp {
     private final KillAura aura;

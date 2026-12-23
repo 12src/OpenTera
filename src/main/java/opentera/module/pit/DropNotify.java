@@ -18,31 +18,29 @@ import opentera.config.DoubleOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.PacketReceiveEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.chat.MessageLevel;
+import opentera.game.chat.MessageUtils;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.ProfileList;
-import opentera.util.HypixelUtils;
-import opentera.util.MessageLevel;
-import opentera.util.MessageUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.profile.PlayerLists;
+import opentera.module.profile.ProfileList;
 
 public final class DropNotify implements Module {
-    private final ProfileList enemy;
-    private final ProfileList watch;
-    private final ProfileList truce;
+    private final PlayerLists lists;
     private IntOption volume;
     private DoubleOption dropPitch;
     private DoubleOption joinPitch;
     private final List<DropWatch> watches = new ArrayList<>();
     private int quietTicks;
 
-    public DropNotify(ProfileList enemy, ProfileList watch, ProfileList truce) {
-        this.enemy = enemy;
-        this.watch = watch;
-        this.truce = truce;
+    public DropNotify(PlayerLists lists) {
+        this.lists = lists;
     }
 
     @Override
@@ -69,10 +67,10 @@ public final class DropNotify implements Module {
                 "How high the drop sound is");
         joinPitch = general.addDouble("Join Pitch", 1, 0.5, 2, 1, "x",
                 "How high the join sound is");
-        addWatch(config, "Enemy", enemy, true);
-        addWatch(config, "Watch", watch, true);
-        addWatch(config, "Truce", truce, false);
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        addWatch(config, "Enemy", lists.enemy, true);
+        addWatch(config, "Watch", lists.watch, true);
+        addWatch(config, "Truce", lists.truce, false);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void addWatch(ModuleConfig config, String label, ProfileList profiles, boolean sound) {
@@ -86,8 +84,8 @@ public final class DropNotify implements Module {
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, event -> tick());
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, event -> {
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, event -> tick());
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, event -> {
             if (event.getPacket() instanceof S01PacketJoinGame || event.getPacket() instanceof S07PacketRespawn) {
                 quietTicks = 100;
             }
@@ -95,7 +93,7 @@ public final class DropNotify implements Module {
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         clear();
     }
 

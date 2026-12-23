@@ -7,15 +7,16 @@ import opentera.config.ColorOption;
 import opentera.config.DoubleOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitEnchantmentType;
-import opentera.util.GuiUtils;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.module.ModuleToggle;
+import opentera.render.GuiUtils;
+import opentera.render.WorldRenderUtils;
 
 public class PodEsp implements Module {
     private DoubleOption width;
@@ -49,15 +50,15 @@ public class PodEsp implements Module {
         ModuleConfigGroup phoenix = config.getOrCreateGroup("Phoenix");
         phoenixFill = phoenix.addColor("Phoenix Box Color", 0x60FF0000, "Colour Phoenix wearers are filled with");
         phoenixOutline = phoenix.addColor("Phoenix Outline Color", 0xFFFF0000, "Colour of the edges of the box");
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, RenderWorldEvent.class, this::onRender);
+        EventBus.CLIENT.register(this, RenderWorldEvent.class, this::onRender);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     public void onRender(RenderWorldEvent event) {

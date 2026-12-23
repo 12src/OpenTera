@@ -3,7 +3,7 @@ package opentera.module.pit;
 import java.util.Collections;
 import java.util.Set;
 import opentera.config.BooleanOption;
-import opentera.module.ProfileList;
+import opentera.module.profile.ProfileList;
 
 final class DropWatch {
     final ProfileList profiles;

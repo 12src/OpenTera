@@ -16,16 +16,17 @@ import opentera.config.BooleanOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.InputUpdateEndEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.input.InputUpdateEndEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitUtils;
 import opentera.mixin.AccessorKeyBinding;
 import opentera.mixin.AccessorPlayerControllerMP;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.pit.ItemSwap;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.pit.swap.ItemSwap;
 
 public final class AutoUse implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -81,16 +82,16 @@ public final class AutoUse implements Module {
                 true, "Whether to use an Aura of Protection on the kill before every tenth one");
         aura.smartUse = count -> streak.get() && count >= 2 && beforeTenthKill();
         rule(config, "First-Aid Egg", 10, -1, -1, "§cFirst-Aid Egg").includeAbsorption = false;
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, -1, this::update);
-        ModuleUtils.events().register(this, InputUpdateEndEvent.class, this::input);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, -1, this::update);
+        EventBus.CLIENT.register(this, InputUpdateEndEvent.class, this::input);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         restoreSlot();
         putBack();
         usedThisTick = false;

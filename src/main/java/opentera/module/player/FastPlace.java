@@ -11,12 +11,13 @@ import opentera.config.DoubleOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.game.input.ClickUtils;
 import opentera.mixin.AccessorMinecraft;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ClickUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class FastPlace implements Module {
     private IntOption cps;
@@ -53,15 +54,15 @@ public class FastPlace implements Module {
                 "How much the clicks per second drifts from one second to the next");
         cake = general.addBoolean("Cake", true, "Whether to also apply while looking at a cake");
         obsidian = general.addBoolean("Obsidian", true, "Whether to also apply while looking at obsidian");
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::onTick);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     public void onTick(ClientTickStartEvent event) {

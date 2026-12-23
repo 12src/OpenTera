@@ -3,8 +3,8 @@ package opentera.mixin;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
-import opentera.event.HotbarScrollEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.input.HotbarScrollEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -24,7 +24,7 @@ public class MixinInventoryPlayer {
     public void onHotbarScroll(int direction, CallbackInfo callback) {
         if (player != CLIENT.thePlayer) return;
         HotbarScrollEvent event = new HotbarScrollEvent(direction);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         if (event.isCancelled()) callback.cancel();
     }
 }

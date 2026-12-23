@@ -2,12 +2,13 @@ package opentera.module.combat;
 
 import net.minecraft.client.Minecraft;
 import opentera.config.ModuleConfig;
-import opentera.event.MouseAction;
-import opentera.event.MouseActionEvent;
+import opentera.event.EventBus;
+import opentera.event.input.MouseAction;
+import opentera.event.input.MouseActionEvent;
 import opentera.mixin.AccessorMinecraft;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class NoHitDelay implements Module {
     @Override
@@ -27,15 +28,15 @@ public class NoHitDelay implements Module {
 
     @Override
     public void init(ModuleConfig config) {
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, MouseActionEvent.class, this::onClick);
+        EventBus.CLIENT.register(this, MouseActionEvent.class, this::onClick);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     public void onClick(MouseActionEvent event) {

@@ -11,7 +11,7 @@ public class CommandDetails {
     private final List<String> aliases;
     private final Command command;
 
-    public CommandDetails(String name, Command command, String description, String[] aliases) {
+    public CommandDetails(String name, Command command, String description, String... aliases) {
         this.name = name.toLowerCase();
         this.description = description;
         this.aliases = Arrays.stream(aliases).map(String::toLowerCase).collect(Collectors.toList());

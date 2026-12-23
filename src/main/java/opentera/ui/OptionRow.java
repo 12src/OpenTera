@@ -11,57 +11,51 @@ import opentera.config.DoubleOption;
 import opentera.config.EnumOption;
 import opentera.config.IntOption;
 import opentera.config.KeybindOption;
-import opentera.config.ModuleConfigGroup;
-import opentera.config.OptionType;
+import opentera.config.Option;
 import opentera.config.StringOption;
-import opentera.font.TeraFont;
-import opentera.util.GuiUtils;
+import opentera.render.GuiUtils;
+import opentera.render.font.TeraFont;
 
 public final class OptionRow {
+    private static final float CONTROL_WIDTH = 230;
     private static final float HELP_GAP = 6;
     private static final float HELP_SIZE = 13;
 
+    private final GuiWindow window;
     private final String name;
     private final String description;
     private final Control control;
 
-    private OptionRow(String name, String description, Control control) {
-        this.name = name;
-        this.description = description == null ? "" : description;
+    private OptionRow(GuiWindow window, Option option, Control control) {
+        this.window = window;
+        this.name = option.getName();
+        this.description = option.getDescription() == null ? "" : option.getDescription();
         this.control = control;
     }
 
-    public static OptionRow of(ModuleConfigGroup group, String name, OptionType type) {
-        switch (type) {
+    static OptionRow of(GuiWindow window, Option option) {
+        switch (option.getType()) {
             case BOOLEAN:
-                BooleanOption toggle = group.getBoolean(name);
-                return new OptionRow(toggle.getName(), toggle.getDescription(), new Toggle(toggle));
+                return new OptionRow(window, option, new Toggle((BooleanOption) option));
             case BUTTON:
-                ButtonOption action = group.getButton(name);
-                return new OptionRow(action.getName(), action.getDescription(), new Button(action));
+                return new OptionRow(window, option, new Button((ButtonOption) option));
             case COLOR:
-                ColorOption color = group.getColor(name);
-                return new OptionRow(color.getName(), color.getDescription(), new Swatch(color));
+                return new OptionRow(window, option, new Swatch(window, (ColorOption) option));
             case DOUBLE:
-                DoubleOption decimal = group.getDouble(name);
-                return new OptionRow(decimal.getName(), decimal.getDescription(),
-                        new Slider(decimal.getMin(), decimal.getMax(), decimal.getStep(),
-                                decimal::get, decimal::set, decimal::format));
+                DoubleOption decimal = (DoubleOption) option;
+                return new OptionRow(window, option, new Slider(decimal.getMin(), decimal.getMax(), decimal.getStep(),
+                        decimal::get, decimal::set, decimal::format));
             case INT:
-                IntOption integer = group.getInt(name);
-                return new OptionRow(integer.getName(), integer.getDescription(),
-                        new Slider(integer.getMin(), integer.getMax(), 1, integer::get,
-                                value -> integer.set((int) Math.round(value)),
-                                value -> integer.format((int) Math.round(value))));
+                IntOption integer = (IntOption) option;
+                return new OptionRow(window, option, new Slider(integer.getMin(), integer.getMax(), 1, integer::get,
+                        value -> integer.set((int) Math.round(value)),
+                        value -> integer.format((int) Math.round(value))));
             case ENUM:
-                EnumOption choice = group.getEnum(name);
-                return new OptionRow(choice.getName(), choice.getDescription(), new Choices(choice));
+                return new OptionRow(window, option, new Choices((EnumOption) option));
             case KEYBIND:
-                KeybindOption binding = group.getKeybind(name);
-                return new OptionRow(binding.getName(), binding.getDescription(), new Keybind(binding));
+                return new OptionRow(window, option, new Keybind((KeybindOption) option));
             case STRING:
-                StringOption text = group.getString(name);
-                return new OptionRow(text.getName(), text.getDescription(), new TextInput(text));
+                return new OptionRow(window, option, new TextInput((StringOption) option));
             default:
                 return null;
         }
@@ -85,15 +79,15 @@ public final class OptionRow {
         GuiUtils.roundedRect(helpX, center - 6.5f, HELP_SIZE, HELP_SIZE, 6.5,
                 highlight ? Theme.accent(41) : Theme.ROW_HOVER);
         GuiUtils.stroke(helpX, center - 6.5f, HELP_SIZE, HELP_SIZE, 6.5, 1,
-                highlight ? Theme.accent(128) : Theme.WHITE_24);
+                highlight ? Theme.accent(128) : Theme.STRONG_BORDER);
         TeraFont.monoBold(9).drawCentered("?", helpX + 6.5f, center, highlight ? Theme.accent() : 0x6bffffff);
         if (!description.isEmpty() && (hovered || pinned)) {
-            Tooltip tooltip = new Tooltip(description, ClickGuiState.screenX(left - 6),
-                    ClickGuiState.screenY(lowerHalf ? y - 9 : y + height() + 9), lowerHalf);
+            Tooltip tooltip = new Tooltip(description, window.screenX(left - 6),
+                    window.screenY(lowerHalf ? y - 9 : y + height() + 9), lowerHalf);
             if (hovered) ClickGuiState.hoverTooltip = tooltip;
             else ClickGuiState.pinnedTooltip = tooltip;
         }
-        control.draw(x + width - Theme.OPTION_CONTROL_WIDTH, center, Theme.OPTION_CONTROL_WIDTH, mouseX, mouseY);
+        control.draw(x + width - CONTROL_WIDTH, center, CONTROL_WIDTH, mouseX, mouseY);
     }
 
     public void mouseClicked(float x, float y, float width, double mouseX, double mouseY, int button) {
@@ -104,7 +98,7 @@ public final class OptionRow {
             ClickGuiState.pinnedRow = ClickGuiState.pinnedRow == this ? null : this;
             return;
         }
-        control.mouseClicked(x + width - Theme.OPTION_CONTROL_WIDTH, center, Theme.OPTION_CONTROL_WIDTH,
+        control.mouseClicked(x + width - CONTROL_WIDTH, center, CONTROL_WIDTH,
                 mouseX, mouseY, button);
     }
 
@@ -192,9 +186,11 @@ public final class OptionRow {
     }
 
     private static final class Swatch extends Control {
+        private final GuiWindow window;
         private final ColorOption option;
 
-        public Swatch(ColorOption option) {
+        public Swatch(GuiWindow window, ColorOption option) {
+            this.window = window;
             this.option = option;
         }
 
@@ -215,7 +211,7 @@ public final class OptionRow {
             float x = left + available - 22;
             if (GuiUtils.contains(mouseX, mouseY, x, center - 11, 22, 22)) {
                 ClickGuiState.colorPicker = new ColorPicker(option,
-                        ClickGuiState.screenX(x), ClickGuiState.screenY(center + 11 + 6));
+                        window.screenX(x), window.screenY(center + 11 + 6));
             }
         }
     }
@@ -244,12 +240,12 @@ public final class OptionRow {
             float width = buttonWidth(available);
             float x = left + available - width;
             boolean hovered = !capturing && GuiUtils.contains(mouseX, mouseY, x, center - 15, width, 30);
-            GuiUtils.roundedRect(x, center - 15, width, 30, 8, hovered ? Theme.WHITE_1A : 0x0dffffff);
+            GuiUtils.roundedRect(x, center - 15, width, 30, 8, hovered ? Theme.CONTROL_HOVER : 0x0dffffff);
             if (capturing) {
                 GuiUtils.stroke(x - 3, center - 18, width + 6, 36, 11, 3, Theme.accent(46));
                 GuiUtils.stroke(x, center - 15, width, 30, 8, 1, Theme.accent());
             } else {
-                GuiUtils.stroke(x, center - 15, width, 30, 8, 1, Theme.WHITE_1F);
+                GuiUtils.stroke(x, center - 15, width, 30, 8, 1, Theme.BORDER);
             }
             TeraFont font = TeraFont.mono(11.5f);
             font.drawCentered(font.ellipsize(label(), width - 10), x + width / 2, center,
@@ -291,7 +287,7 @@ public final class OptionRow {
                 boolean selected = i == option.get();
                 boolean hovered = !selected && GuiUtils.contains(mouseX, mouseY, x, center - 13.5f, width, 27);
                 GuiUtils.roundedRect(x, center - 13.5f, width, 27, 7,
-                        selected ? Theme.accent(31) : hovered ? Theme.WHITE_1A : Theme.WHITE_0A);
+                        selected ? Theme.accent(31) : hovered ? Theme.CONTROL_HOVER : 0x0affffff);
                 GuiUtils.stroke(x, center - 13.5f, width, 27, 7, 1,
                         selected ? Theme.accent(115) : Theme.PANEL_BORDER);
                 font.drawCentered(font.ellipsize(choices.get(i), width - 10), x + width / 2, center,
@@ -385,8 +381,8 @@ public final class OptionRow {
         @Override
         void draw(float left, float center, float available, double mouseX, double mouseY) {
             float top = center - 15;
-            GuiUtils.roundedRect(left, top, available, 30, 8, Theme.BLACK_4D);
-            GuiUtils.stroke(left, top, available, 30, 8, 1, field.isFocused() ? Theme.accent(128) : Theme.WHITE_1C);
+            GuiUtils.roundedRect(left, top, available, 30, 8, Theme.INPUT_BACKGROUND);
+            GuiUtils.stroke(left, top, available, 30, 8, 1, field.isFocused() ? Theme.accent(128) : Theme.INPUT_BORDER);
             field.setBounds(left + 10, top, available - 20, 30);
             field.drawTextBox();
         }

@@ -2,9 +2,9 @@ package opentera.mixin;
 
 import net.minecraft.util.MovementInput;
 import net.minecraft.util.MovementInputFromOptions;
-import opentera.event.MovementInputUpdateEvent;
-import opentera.util.ModuleUtils;
-import opentera.util.MoveFix;
+import opentera.event.EventBus;
+import opentera.event.input.MovementInputUpdateEvent;
+import opentera.game.input.MoveFix;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,7 +16,7 @@ public class MixinMovementInputFromOptions {
     public void onMovementInput(CallbackInfo callback) {
         MovementInput input = (MovementInput) (Object) this;
         boolean wasSneaking = input.sneak;
-        ModuleUtils.events().post(new MovementInputUpdateEvent(input));
+        EventBus.CLIENT.post(new MovementInputUpdateEvent(input));
         if (input.sneak && !wasSneaking) {
             input.moveForward *= 0.3F;
             input.moveStrafe *= 0.3F;

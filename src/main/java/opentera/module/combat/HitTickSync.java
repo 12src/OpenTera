@@ -19,17 +19,17 @@ import opentera.config.BooleanOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.AttackEntityEvent;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.PacketSendEvent;
-import opentera.event.WorldUnloadEvent;
+import opentera.event.EventBus;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.event.network.PacketSendEvent;
+import opentera.event.player.AttackEntityEvent;
+import opentera.event.world.WorldUnloadEvent;
+import opentera.game.pit.PitUtils;
 import opentera.mixin.AccessorMinecraft;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.ui.HitTickSyncWidget;
+import opentera.module.ModuleToggle;
 import opentera.ui.WidgetUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
 
 public final class HitTickSync implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -85,22 +85,22 @@ public final class HitTickSync implements Module {
         widget = new HitTickSyncWidget(this, vanillaFont);
         WidgetUtils.register(config, hud, widget, "Perk", Anchor.TOP_LEFT, Anchor.BOTTOM_LEFT, 0, -16, false);
         showHud.observe(value -> visibility());
-        ModuleUtils.init(config, true, 0, this::enable, this::disable);
+        ModuleToggle.register(config, true, 0, this::enable, this::disable);
     }
 
     private void enable() {
         enabled = true;
         reset();
         visibility();
-        ModuleUtils.events().register(this, AttackEntityEvent.class, this::attack);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receiveStatus);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receiveChat);
-        ModuleUtils.events().register(this, PacketSendEvent.class, this::send);
-        ModuleUtils.events().register(this, WorldUnloadEvent.class, event -> reset());
+        EventBus.CLIENT.register(this, AttackEntityEvent.class, this::attack);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::receiveStatus);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::receiveChat);
+        EventBus.CLIENT.register(this, PacketSendEvent.class, this::send);
+        EventBus.CLIENT.register(this, WorldUnloadEvent.class, event -> reset());
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         enabled = false;
         visibility();
         reset();

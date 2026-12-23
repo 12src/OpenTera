@@ -3,8 +3,8 @@ package opentera.mixin;
 import java.util.List;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
-import opentera.event.TooltipEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.gui.TooltipEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,6 +15,6 @@ public class MixinItemStack {
 
     @Inject(method = "getTooltip", at = @At("RETURN"))
     public void onTooltip(EntityPlayer player, boolean advanced, CallbackInfoReturnable<List<String>> callback) {
-        ModuleUtils.events().post(new TooltipEvent((ItemStack) (Object) this, callback.getReturnValue()));
+        EventBus.CLIENT.post(new TooltipEvent((ItemStack) (Object) this, callback.getReturnValue()));
     }
 }

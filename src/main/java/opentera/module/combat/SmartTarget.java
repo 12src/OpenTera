@@ -11,14 +11,15 @@ import net.minecraft.util.Vec3;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.AttackEntityEvent;
+import opentera.event.EventBus;
+import opentera.event.player.AttackEntityEvent;
+import opentera.game.RotationUtils;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.ProfileList;
-import opentera.pit.PitEnchantmentType;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.RotationUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.profile.ProfileList;
 
 public final class SmartTarget implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -56,15 +57,15 @@ public final class SmartTarget implements Module {
                 "Health below which a target is finished off first");
         mindAssaultThreshold = general.addInt("Mind Assault Threshold", 8, 0, 20, " HP",
                 "The same threshold while you are wearing Mind Assault");
-        ModuleUtils.init(config, true, 0, this::enable, this::disable);
+        ModuleToggle.register(config, true, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, AttackEntityEvent.class, this::attack);
+        EventBus.CLIENT.register(this, AttackEntityEvent.class, this::attack);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     private void attack(AttackEntityEvent event) {

@@ -3,10 +3,11 @@ package opentera.module.visuals;
 import opentera.config.DoubleOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.FovModifierEvent;
+import opentera.event.EventBus;
+import opentera.event.render.FovModifierEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class CustomFov implements Module {
     private DoubleOption speed;
@@ -34,15 +35,15 @@ public class CustomFov implements Module {
                 "How much a raised walk speed widens the field of view");
         slowness = general.addDouble("Slowness Multiplier", 0.5, 0, 2, 2, "",
                 "How much a lowered walk speed narrows the field of view");
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, FovModifierEvent.class, this::modifyFov);
+        EventBus.CLIENT.register(this, FovModifierEvent.class, this::modifyFov);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     public void modifyFov(FovModifierEvent event) {

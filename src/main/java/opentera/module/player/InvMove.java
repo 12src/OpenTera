@@ -15,17 +15,17 @@ import net.minecraft.network.play.client.C16PacketClientStatus;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
 import opentera.event.EventBus;
-import opentera.event.PacketSendEvent;
-import opentera.event.PlayerTickStartEvent;
-import opentera.event.ScreenCloseEvent;
-import opentera.event.SlotClickEvent;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.gui.ScreenCloseEvent;
+import opentera.event.gui.SlotClickEvent;
+import opentera.event.network.PacketSendEvent;
+import opentera.event.player.PlayerTickStartEvent;
+import opentera.game.input.InputUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.pit.ItemSwap;
-import opentera.util.InputUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.pit.swap.ItemSwap;
 
 public final class InvMove implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -67,11 +67,11 @@ public final class InvMove implements Module {
                 "Whether the inventory is closed for the server, letting you move again, when a movement key is held with an empty cursor and nothing clicked");
         deferPickup = group.addBoolean("Defer Pick Up", true,
                 "Whether picking an item up is applied locally only, and sent together with the click that puts it down");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        EventBus events = ModuleUtils.events();
+        EventBus events = EventBus.CLIENT;
         events.register(this, ClientTickStartEvent.class, -2, event -> tick());
         events.register(this, PacketSendEvent.class, this::onSend);
         events.register(this, PlayerTickStartEvent.class, event -> updateKeys());
@@ -80,7 +80,7 @@ public final class InvMove implements Module {
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         if (released) reopen();
         reset();
         inInventory = false;
@@ -153,7 +153,7 @@ public final class InvMove implements Module {
             SlotClickEvent click = queued.removeFirst();
             SlotClickEvent replay = copyClick(click);
             replayingQueue = true;
-            ModuleUtils.events().post(replay);
+            EventBus.CLIENT.post(replay);
             replayingQueue = false;
             if (replay.isCancelled()) continue;
             int slot = click.getSlot() == null ? click.getSlotId() : click.getSlot().slotNumber;
@@ -189,7 +189,7 @@ public final class InvMove implements Module {
                 && click.getSlot() != null && click.getSlot().getHasStack() && mc.thePlayer.inventory.getItemStack() == null) {
             click.setCancelled(true);
             pickupCheck = copyClick(click);
-            ModuleUtils.events().post(pickupCheck);
+            EventBus.CLIENT.post(pickupCheck);
             boolean cancelled = pickupCheck.isCancelled();
             pickupCheck = null;
             if (cancelled) return;
@@ -214,7 +214,7 @@ public final class InvMove implements Module {
     private void onSend(PacketSendEvent event) {
         if (event.isCancelled()) return;
         Packet<?> packet = event.getPacket();
-        if (PacketOrder.isOpenInventory(packet)) {
+        if (PacketAction.isOpenInventory(packet)) {
             if (mc.currentScreen != null || swaps.ownsInventory()) return;
             event.setCancelled(true);
             released = true;

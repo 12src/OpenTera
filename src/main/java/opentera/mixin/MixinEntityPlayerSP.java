@@ -3,13 +3,13 @@ package opentera.mixin;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.MathHelper;
-import opentera.event.CameraDetachEvent;
-import opentera.event.PlayerRotateEvent;
-import opentera.event.PlayerTickEndEvent;
-import opentera.event.PlayerTickStartEvent;
-import opentera.event.ScreenCloseEvent;
-import opentera.util.ModuleUtils;
-import opentera.util.MoveFix;
+import opentera.event.EventBus;
+import opentera.event.gui.ScreenCloseEvent;
+import opentera.event.player.PlayerRotateEvent;
+import opentera.event.player.PlayerTickEndEvent;
+import opentera.event.player.PlayerTickStartEvent;
+import opentera.event.render.CameraDetachEvent;
+import opentera.game.input.MoveFix;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -26,25 +26,25 @@ public class MixinEntityPlayerSP {
 
     private boolean isCameraDetached() {
         CameraDetachEvent event = new CameraDetachEvent();
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return event.isDetached();
     }
 
     @Inject(method = "closeScreen", at = @At("HEAD"), cancellable = true)
     public void onCloseScreen(CallbackInfo callback) {
         ScreenCloseEvent event = new ScreenCloseEvent();
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         if (event.isCancelled()) callback.cancel();
     }
 
     @Inject(method = "onUpdate", at = @At("HEAD"))
     public void onTickStart(CallbackInfo callback) {
-        ModuleUtils.events().post(new PlayerTickStartEvent());
+        EventBus.CLIENT.post(new PlayerTickStartEvent());
     }
 
     @Inject(method = "onUpdate", at = @At("TAIL"))
     public void onTickEnd(CallbackInfo callback) {
-        ModuleUtils.events().post(new PlayerTickEndEvent());
+        EventBus.CLIENT.post(new PlayerTickEndEvent());
     }
 
     @Inject(method = "onUpdate", at = @At("HEAD"))
@@ -53,7 +53,7 @@ public class MixinEntityPlayerSP {
         PlayerRotateEvent event = new PlayerRotateEvent(player.rotationYaw, player.rotationPitch,
                 lastReportedYaw, lastReportedPitch);
         if (player.worldObj.isBlockLoaded(new BlockPos(player.posX, 0, player.posZ))) {
-            ModuleUtils.events().post(event);
+            EventBus.CLIENT.post(event);
             if (Math.abs(event.getYaw() - lastReportedYaw) > 180) {
                 float yaw = MathHelper.wrapAngleTo180_float(event.getYaw() - lastReportedYaw) + lastReportedYaw;
                 player.prevRenderArmYaw = player.renderArmYaw = player.prevRotationYaw = player.rotationYaw = yaw;

@@ -4,12 +4,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.MovementInput;
 import opentera.config.DoubleOption;
 import opentera.config.ModuleConfig;
-import opentera.event.CameraDetachEvent;
-import opentera.event.CameraTurnEvent;
-import opentera.event.ClientTickStartEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.render.CameraDetachEvent;
+import opentera.event.render.CameraTurnEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class Freecam implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -41,13 +42,13 @@ public class Freecam implements Module {
     public void init(ModuleConfig config) {
         speed = config.getOrCreateGroup("General").addDouble("Speed", 1, 0.1, 5, 1, " b/t",
                 "How far the camera flies each tick");
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, CameraDetachEvent.class, this::onDetach);
-        ModuleUtils.events().register(this, CameraTurnEvent.class, this::onTurn);
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, CameraDetachEvent.class, this::onDetach);
+        EventBus.CLIENT.register(this, CameraTurnEvent.class, this::onTurn);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::onTick);
         if (mc.theWorld == null || mc.thePlayer == null) return;
         camera = new FreecamPlayer(mc.theWorld, speed);
         mc.theWorld.addEntityToWorld(-20250705, camera);
@@ -58,7 +59,7 @@ public class Freecam implements Module {
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         if (camera == null) return;
         if (mc.theWorld != null) mc.theWorld.removeEntityFromWorld(camera.getEntityId());
         camera = null;
@@ -70,7 +71,7 @@ public class Freecam implements Module {
 
     public void onTick(ClientTickStartEvent event) {
         if (camera == null || mc.thePlayer == null || mc.thePlayer.isDead || camera.worldObj != mc.theWorld) {
-            ModuleUtils.enabled(this).set(false);
+            ModuleToggle.enabled(this).set(false);
         }
     }
 

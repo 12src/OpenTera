@@ -5,9 +5,9 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RendererLivingEntity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
-import opentera.event.DepthMaskEvent;
-import opentera.event.RenderNameEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.render.DepthMaskEvent;
+import opentera.event.render.RenderNameEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,7 +23,7 @@ public class MixinRendererLivingEntity {
         boolean invisible = entity.isInvisibleToPlayer(viewer);
         RenderNameEvent event = new RenderNameEvent(entity, entity.isSneaking(),
                 RendererLivingEntity.NAME_TAG_RANGE, invisible);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return event;
     }
 
@@ -49,7 +49,7 @@ public class MixinRendererLivingEntity {
             target = "Lnet/minecraft/client/renderer/GlStateManager;depthMask(Z)V"))
     public void onDepthMask(boolean flag) {
         DepthMaskEvent event = new DepthMaskEvent(flag);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         if (!event.isCancelled()) GlStateManager.depthMask(flag);
     }
 }

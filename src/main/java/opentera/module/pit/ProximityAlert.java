@@ -11,21 +11,20 @@ import opentera.config.DoubleOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.PlayerTickEndEvent;
+import opentera.event.EventBus;
+import opentera.event.player.PlayerTickEndEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.chat.MessageLevel;
+import opentera.game.chat.MessageUtils;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.ProfileList;
-import opentera.pit.PitEnchantmentType;
-import opentera.util.HypixelUtils;
-import opentera.util.MessageLevel;
-import opentera.util.MessageUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.profile.PlayerLists;
 
 public final class ProximityAlert implements Module {
-    private final ProfileList enemy;
-    private final ProfileList watch;
-    private final ProfileList truce;
+    private final PlayerLists lists;
     private BooleanOption alertEnemies;
     private BooleanOption alertWatched;
     private BooleanOption alertVenom;
@@ -41,10 +40,8 @@ public final class ProximityAlert implements Module {
     private int elapsed = -1;
     private boolean repeat;
 
-    public ProximityAlert(ProfileList enemy, ProfileList watch, ProfileList truce) {
-        this.enemy = enemy;
-        this.watch = watch;
-        this.truce = truce;
+    public ProximityAlert(PlayerLists lists) {
+        this.lists = lists;
     }
 
     @Override
@@ -90,15 +87,15 @@ public final class ProximityAlert implements Module {
                 "Pitch of the alert with the closest player right on top of you");
         minPitch = general.addDouble("Min Pitch", 0.5, 0.5, 2, 1, "x",
                 "Pitch of the alert with the closest player at the edge of the radius");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, PlayerTickEndEvent.class, event -> tick());
+        EventBus.CLIENT.register(this, PlayerTickEndEvent.class, event -> tick());
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         reset();
     }
 
@@ -131,9 +128,9 @@ public final class ProximityAlert implements Module {
             if (distance > range || (ignoreSpawn.get() && PitUtils.inSpawn(player))) continue;
             UUID id = player.getUniqueID();
             boolean venom = PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM);
-            boolean venomAlert = alertVenom.get() && venom && !(ignoreTruced.get() && truce.contains(id));
-            if (!venomAlert && !(alertEnemies.get() && enemy.contains(id))
-                    && !(alertWatched.get() && watch.contains(id))) continue;
+            boolean venomAlert = alertVenom.get() && venom && !(ignoreTruced.get() && lists.truce.contains(id));
+            if (!venomAlert && !(alertEnemies.get() && lists.enemy.contains(id))
+                    && !(alertWatched.get() && lists.watch.contains(id))) continue;
             doublePulse |= venom;
             nearest = Math.min(nearest, distance);
             String location = PitUtils.inSpawn(player) ? PitUtils.distanceLabel(player)

@@ -6,7 +6,7 @@ import opentera.config.ModuleConfig;
 import opentera.mixin.AccessorMinecraft;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class Timer implements Module {
     private DoubleOption speed;
@@ -33,7 +33,7 @@ public class Timer implements Module {
         speed = config.getOrCreateGroup("General").addDouble("Speed", 1, 0.05, 1, 2, "x",
                 "How fast the game clock runs compared to normal");
         speed.observe(value -> updateSpeed());
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {

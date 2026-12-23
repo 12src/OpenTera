@@ -2,8 +2,8 @@ package opentera.mixin;
 
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiTextField;
-import opentera.event.RenderChatEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.render.RenderChatEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,6 +17,6 @@ public class MixinGuiChat {
 
     @Inject(method = "drawScreen", at = @At("RETURN"))
     public void onRenderChat(int mouseX, int mouseY, float partialTicks, CallbackInfo callback) {
-        ModuleUtils.events().post(new RenderChatEvent(inputField.getText()));
+        EventBus.CLIENT.post(new RenderChatEvent(inputField.getText()));
     }
 }

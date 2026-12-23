@@ -2,8 +2,8 @@ package opentera.mixin;
 
 import net.minecraft.client.particle.EffectRenderer;
 import net.minecraft.client.particle.EntityFX;
-import opentera.event.ParticleSpawnEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.world.ParticleSpawnEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,6 +15,6 @@ public class MixinEffectRenderer {
     @Inject(method = "addEffect", at = @At("HEAD"))
     public void onParticleSpawn(EntityFX effect, CallbackInfo callback) {
         if (effect == null) return;
-        ModuleUtils.events().post(new ParticleSpawnEvent(effect));
+        EventBus.CLIENT.post(new ParticleSpawnEvent(effect));
     }
 }

@@ -3,14 +3,11 @@ package opentera.config;
 import java.util.ArrayList;
 import java.util.List;
 
-public class ButtonOption {
-    private final String name;
-    private final String description;
+public class ButtonOption extends Option {
     private final List<Runnable> observers = new ArrayList<>();
 
     public ButtonOption(String name, String description) {
-        this.name = name;
-        this.description = description;
+        super(OptionType.BUTTON, name, description);
     }
 
     public void click() {
@@ -19,13 +16,5 @@ public class ButtonOption {
 
     public void observe(Runnable observer) {
         observers.add(observer);
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public String getDescription() {
-        return description;
     }
 }

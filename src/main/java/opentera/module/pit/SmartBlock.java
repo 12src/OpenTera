@@ -10,17 +10,18 @@ import net.minecraft.util.MovingObjectPosition;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.HotbarScrollEvent;
-import opentera.event.InputUpdateStartEvent;
+import opentera.event.EventBus;
+import opentera.event.input.HotbarScrollEvent;
+import opentera.event.input.InputUpdateStartEvent;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitMysticItem;
+import opentera.game.pit.PitUtils;
 import opentera.mixin.AccessorItemRenderer;
 import opentera.mixin.AccessorKeyBinding;
 import opentera.mixin.AccessorMinecraft;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitEnchantmentType;
-import opentera.pit.PitMysticItem;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.ModuleToggle;
 
 public class SmartBlock implements Module {
     private BooleanOption bulletTime;
@@ -62,17 +63,17 @@ public class SmartBlock implements Module {
                 "Whether a number key pressed while blocking takes effect after the swap back rather than breaking it");
         disableWhenVenomed = group.addBoolean("Disable When Venomed", true,
                 "Whether to skip blocking while you are poisoned by Combo: Venom");
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, HotbarScrollEvent.class, this::onScroll);
-        ModuleUtils.events().register(this, InputUpdateStartEvent.class, this::onInput);
-        ModuleUtils.events().register(this, InputUpdateStartEvent.class, this::deferHotbarKeys);
+        EventBus.CLIENT.register(this, HotbarScrollEvent.class, this::onScroll);
+        EventBus.CLIENT.register(this, InputUpdateStartEvent.class, this::onInput);
+        EventBus.CLIENT.register(this, InputUpdateStartEvent.class, this::deferHotbarKeys);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         EntityPlayerSP player = Minecraft.getMinecraft().thePlayer;
         if (player != null) restore(player);
         originalSlot = -1;

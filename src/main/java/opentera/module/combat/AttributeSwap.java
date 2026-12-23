@@ -6,17 +6,18 @@ import opentera.config.DoubleOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.AttackEntityEvent;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.EquippedItemUpdateEvent;
-import opentera.event.HeldSlotSyncEvent;
-import opentera.event.MouseAction;
-import opentera.event.MouseActionEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.input.MouseAction;
+import opentera.event.input.MouseActionEvent;
+import opentera.event.player.AttackEntityEvent;
+import opentera.event.player.HeldSlotSyncEvent;
+import opentera.event.render.EquippedItemUpdateEvent;
+import opentera.game.input.ClickUtils;
 import opentera.mixin.AccessorItemRenderer;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ClickUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class AttributeSwap implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -59,20 +60,20 @@ public class AttributeSwap implements Module {
                 "Hotbar slot of the sword every hit is made with, lending it its enchantments; swapping runs only while it is selected");
         swapSlot = general.addInt("Swap Slot", 2, 1, 9, "",
                 "Hotbar slot of the sword held between hits, whose attack damage every hit carries");
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
         enabled = true;
-        ModuleUtils.events().register(this, AttackEntityEvent.class, this::onAttack);
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::onTick);
-        ModuleUtils.events().register(this, EquippedItemUpdateEvent.class, this::onEquip);
-        ModuleUtils.events().register(this, HeldSlotSyncEvent.class, this::onSync);
-        ModuleUtils.events().register(this, MouseActionEvent.class, this::onMouse);
+        EventBus.CLIENT.register(this, AttackEntityEvent.class, this::onAttack);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, EquippedItemUpdateEvent.class, this::onEquip);
+        EventBus.CLIENT.register(this, HeldSlotSyncEvent.class, this::onSync);
+        EventBus.CLIENT.register(this, MouseActionEvent.class, this::onMouse);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         enabled = swapTick = wasSwapped = false;
     }
 

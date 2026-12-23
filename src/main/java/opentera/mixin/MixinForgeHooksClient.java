@@ -2,8 +2,8 @@ package opentera.mixin;
 
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraftforge.client.ForgeHooksClient;
-import opentera.event.RenderScreenEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.render.RenderScreenEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,7 +16,7 @@ public class MixinForgeHooksClient {
     private static void onDrawScreen(GuiScreen screen, int mouseX, int mouseY, float partialTicks,
             CallbackInfo callback) {
         RenderScreenEvent event = new RenderScreenEvent(screen);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         if (event.isCancelled()) callback.cancel();
     }
 }

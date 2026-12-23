@@ -13,24 +13,25 @@ import opentera.config.EnumOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.DepthMaskEvent;
-import opentera.event.PickEntityEvent;
-import opentera.event.RenderEntityEvent;
-import opentera.event.RenderGlintEvent;
-import opentera.event.RenderPlayerEndEvent;
-import opentera.event.RenderPlayerStartEvent;
-import opentera.event.TabEntryEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.gui.TabEntryEvent;
+import opentera.event.player.PickEntityEvent;
+import opentera.event.render.DepthMaskEvent;
+import opentera.event.render.RenderEntityEvent;
+import opentera.event.render.RenderGlintEvent;
+import opentera.event.render.RenderPlayerEndEvent;
+import opentera.event.render.RenderPlayerStartEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.chat.MessageLevel;
+import opentera.game.chat.MessageUtils;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitEventType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
+import opentera.module.KeyBindings;
 import opentera.module.Module;
-import opentera.module.ProfileList;
-import opentera.pit.PitEnchantmentType;
-import opentera.pit.PitEventType;
-import opentera.util.HypixelUtils;
-import opentera.util.MessageLevel;
-import opentera.util.MessageUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.profile.ProfileList;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 
@@ -89,23 +90,23 @@ public final class Focus implements Module {
                 "Whether a hidden player is dropped outright or drawn faintly");
         opacity = rendering.addInt("Opacity", 25, 0, 100, "%",
                 "How solid a hidden player is drawn in Transparent mode");
-        ModuleUtils.addKeybind(config.getOrCreateGroup("Binding").addKeybind("Keybind", 0,
+        KeyBindings.bind(config.getOrCreateGroup("Binding").addKeybind("Keybind", 0,
                 "Key that cycles the focus mode"), this::cycle);
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, event -> update());
-        ModuleUtils.events().register(this, DepthMaskEvent.class, event -> {
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, event -> update());
+        EventBus.CLIENT.register(this, DepthMaskEvent.class, event -> {
             if (transparent && event.isFlag()) event.setCancelled(true);
         });
-        ModuleUtils.events().register(this, PickEntityEvent.class, event -> {
+        EventBus.CLIENT.register(this, PickEntityEvent.class, event -> {
             if (!hidden.isEmpty()) event.getEntities().removeIf(entity -> isHidden(entity.getUniqueID()));
         });
-        ModuleUtils.events().register(this, RenderEntityEvent.class, event -> {
+        EventBus.CLIENT.register(this, RenderEntityEvent.class, event -> {
             if (renderMode.get() == 0 && isHidden(event.getEntity().getUniqueID())) event.setCancelled(true);
         });
-        ModuleUtils.events().register(this, RenderGlintEvent.class, event -> {
+        EventBus.CLIENT.register(this, RenderGlintEvent.class, event -> {
             if (transparent) event.setCancelled(true);
         });
-        ModuleUtils.events().register(this, RenderPlayerEndEvent.class, event -> endRender());
-        ModuleUtils.events().register(this, RenderPlayerStartEvent.class, event -> {
+        EventBus.CLIENT.register(this, RenderPlayerEndEvent.class, event -> endRender());
+        EventBus.CLIENT.register(this, RenderPlayerStartEvent.class, event -> {
             if (renderMode.get() != 1 || !isHidden(event.getPlayer().getUniqueID())) return;
             transparent = true;
             GlStateManager.enableBlend();
@@ -113,7 +114,7 @@ public final class Focus implements Module {
             GL14.glBlendColor(0, 0, 0, opacity.get() / 100f);
             GlStateManager.depthMask(false);
         });
-        ModuleUtils.events().register(this, TabEntryEvent.class, event -> {
+        EventBus.CLIENT.register(this, TabEntryEvent.class, event -> {
             if (!hidden.isEmpty() && hideFromTab.get() && isHidden(event.getInfo().getGameProfile().getId())) {
                 event.setCancelled(true);
             }

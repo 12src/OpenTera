@@ -1,10 +1,14 @@
 package opentera.ui;
 
 import net.minecraft.client.renderer.GlStateManager;
-import opentera.util.GuiUtils;
+import opentera.render.GuiUtils;
+import opentera.render.GuiViewport;
 import org.lwjgl.input.Mouse;
 
 public abstract class GuiWindow {
+    private static final float MIN_VISIBLE_HEIGHT = 44;
+    private static final float SCROLL_MILLIS = 80;
+
     protected float x;
     protected float y;
     protected float width;
@@ -42,6 +46,14 @@ public abstract class GuiWindow {
         return y + (mouseY - y) / getScale();
     }
 
+    final float screenX(double localX) {
+        return (float) (x + (localX - x) * getScale());
+    }
+
+    final float screenY(double localY) {
+        return (float) (y + (localY - y) * getScale());
+    }
+
     public boolean contains(double mouseX, double mouseY) {
         return GuiUtils.contains(mouseX, mouseY, x, y, width * getScale(), height * getScale());
     }
@@ -49,7 +61,6 @@ public abstract class GuiWindow {
     public final boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!contains(mouseX, mouseY)) return false;
         bringToFront();
-        ClickGuiState.setTransform(x, y, getScale());
         double localX = localX(mouseX);
         double localY = localY(mouseY);
         if (button == 0 && isDragRegion(localX, localY) && !isControl(localX, localY)) {
@@ -64,7 +75,6 @@ public abstract class GuiWindow {
 
     public final void draw(double mouseX, double mouseY) {
         float scale = getScale();
-        ClickGuiState.setTransform(x, y, getScale());
         GlStateManager.pushMatrix();
         GlStateManager.translate(x, y, 0);
         GlStateManager.scale(scale, scale, 1);
@@ -76,7 +86,7 @@ public abstract class GuiWindow {
     protected final void scissor(float left, float top, float width, float height) {
         float scale = getScale();
         GuiUtils.scissor(x + (left - x) * scale, y + (top - y) * scale,
-                width * scale, height * scale, ClickGuiState.scale);
+                width * scale, height * scale, GuiViewport.scale());
     }
 
     public final void updateDrag(double mouseX, double mouseY) {
@@ -95,9 +105,9 @@ public abstract class GuiWindow {
     }
 
     public final void clampToScreen() {
-        float margin = Theme.WINDOW_MARGIN;
-        x = GuiUtils.clamp(x, margin, Math.max(margin, ClickGuiState.width - width * getScale() - margin));
-        y = GuiUtils.clamp(y, margin, Math.max(margin, ClickGuiState.height - Theme.MIN_VISIBLE_HEIGHT));
+        float margin = 8;
+        x = GuiUtils.clamp(x, margin, Math.max(margin, GuiViewport.width() - width * getScale() - margin));
+        y = GuiUtils.clamp(y, margin, Math.max(margin, GuiViewport.height() - MIN_VISIBLE_HEIGHT));
     }
 
     public final void scroll(int direction) {
@@ -111,7 +121,7 @@ public abstract class GuiWindow {
 
     protected final void updateScroll(float contentHeight, float viewHeight) {
         targetScroll = GuiUtils.clamp(targetScroll, 0, Math.max(0, contentHeight - viewHeight));
-        float amount = 1 - (float) Math.exp(-ClickGuiState.getDeltaMillis() / Theme.SCROLL_MILLIS);
+        float amount = 1 - (float) Math.exp(-ClickGuiState.getDeltaMillis() / SCROLL_MILLIS);
         scroll += (targetScroll - scroll) * amount;
         if (Math.abs(targetScroll - scroll) < 0.25f) scroll = targetScroll;
     }

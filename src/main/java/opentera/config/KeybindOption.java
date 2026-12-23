@@ -7,10 +7,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import opentera.util.InputUtils;
+import opentera.game.input.InputUtils;
 import org.lwjgl.input.Keyboard;
 
-public class KeybindOption {
+public class KeybindOption extends Option {
     private static final String MOUSE = "MOUSE";
     private static final Map<String, String> SHORT_NAMES = new HashMap<>();
 
@@ -27,16 +27,13 @@ public class KeybindOption {
         SHORT_NAMES.put("RWIN", "RW");
     }
 
-    private final String name;
     private final int preset;
-    private final String description;
     private List<Integer> keys;
     private String text;
 
     public KeybindOption(String name, int preset, String description) {
-        this.name = name;
+        super(OptionType.KEYBIND, name, description);
         this.preset = preset;
-        this.description = description;
         set(preset);
     }
 
@@ -80,7 +77,7 @@ public class KeybindOption {
     }
 
     public static String keyName(int code) {
-        if (code < 0) return MOUSE + (code + 101);
+        if (code < 0) return MOUSE + (code - InputUtils.FIRST_MOUSE_KEY + 1);
         String name = Keyboard.getKeyName(code);
         return name == null ? String.valueOf(code) : name;
     }
@@ -114,22 +111,14 @@ public class KeybindOption {
     private static int parseMouse(String part) {
         try {
             int button = Integer.parseInt(part);
-            return button > 0 && button <= 16 ? button - 101 : 0;
+            return button > 0 && button <= 16 ? InputUtils.FIRST_MOUSE_KEY + button - 1 : 0;
         } catch (NumberFormatException invalid) {
             return 0;
         }
     }
 
-    public String getName() {
-        return name;
-    }
-
     public int getPreset() {
         return preset;
-    }
-
-    public String getDescription() {
-        return description;
     }
 
     public List<Integer> getKeys() {

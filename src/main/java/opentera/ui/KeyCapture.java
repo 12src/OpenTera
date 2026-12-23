@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 import opentera.config.KeybindOption;
-import opentera.util.InputUtils;
+import opentera.game.input.InputUtils;
 import org.lwjgl.input.Keyboard;
 
 public final class KeyCapture {
@@ -41,7 +41,7 @@ public final class KeyCapture {
     }
 
     public boolean mouseClicked(int button) {
-        return button != 0 && keyTyped(button - 100);
+        return button != 0 && keyTyped(InputUtils.FIRST_MOUSE_KEY + button);
     }
 
     public void update() {

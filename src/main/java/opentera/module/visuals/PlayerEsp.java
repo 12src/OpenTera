@@ -9,22 +9,21 @@ import opentera.config.ColorOption;
 import opentera.config.DoubleOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.module.ProfileList;
-import opentera.pit.PitEnchantmentType;
-import opentera.util.GuiUtils;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.module.ModuleToggle;
+import opentera.module.profile.PlayerLists;
+import opentera.render.GuiUtils;
+import opentera.render.WorldRenderUtils;
 
 public final class PlayerEsp implements Module {
     private static final Minecraft CLIENT = Minecraft.getMinecraft();
-    private final ProfileList enemy;
-    private final ProfileList watch;
-    private final ProfileList truce;
+    private final PlayerLists lists;
     private DoubleOption width;
     private BooleanOption fadeBox;
     private BooleanOption fadeOutline;
@@ -44,10 +43,8 @@ public final class PlayerEsp implements Module {
     private ColorOption hunterBox;
     private ColorOption hunterOutline;
 
-    public PlayerEsp(ProfileList enemy, ProfileList watch, ProfileList truce) {
-        this.enemy = enemy;
-        this.watch = watch;
-        this.truce = truce;
+    public PlayerEsp(PlayerLists lists) {
+        this.lists = lists;
     }
 
     @Override
@@ -108,18 +105,18 @@ public final class PlayerEsp implements Module {
                 "Colour bounty hunters are filled with");
         hunterOutline = bounty.addColor("Bounty Hunter Outline Color", 0x80ffaa00,
                 "Colour of the edges of the box");
-        ModuleUtils.init(config, true, 0,
-                () -> ModuleUtils.events().register(this, RenderWorldEvent.class, this::render),
-                () -> ModuleUtils.events().unregister(this));
+        ModuleToggle.register(config, true, 0,
+                () -> EventBus.CLIENT.register(this, RenderWorldEvent.class, this::render),
+                () -> EventBus.CLIENT.unregister(this));
     }
 
     private PlayerEspColors colors(EntityOtherPlayerMP player) {
         UUID id = player.getUniqueID();
-        boolean venom = showVenom.get() && (!venomEnemiesOnly.get() || enemy.contains(id) || watch.contains(id))
+        boolean venom = showVenom.get() && (!venomEnemiesOnly.get() || lists.enemy.contains(id) || lists.watch.contains(id))
                 && PitUtils.hasEnchantment(player, PitEnchantmentType.P_COMBO_VENOM);
-        if (showTruces.get() && truce.contains(id)) return new PlayerEspColors(truceBox.get(), truceOutline.get());
+        if (showTruces.get() && lists.truce.contains(id)) return new PlayerEspColors(truceBox.get(), truceOutline.get());
         if (venom && prioritizeVenom.get()) return new PlayerEspColors(venomBox.get(), venomOutline.get());
-        if ((showEnemies.get() && enemy.contains(id)) || (showWatched.get() && watch.contains(id))) {
+        if ((showEnemies.get() && lists.enemy.contains(id)) || (showWatched.get() && lists.watch.contains(id))) {
             return new PlayerEspColors(enemyBox.get(), enemyOutline.get());
         }
         if (showHunters.get() && PitUtils.wearsGoldPants(player) && HypixelUtils.isInPit()) {

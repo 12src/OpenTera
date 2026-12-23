@@ -11,14 +11,15 @@ import opentera.config.BooleanOption;
 import opentera.config.ColorOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitMapType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitMapType;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.module.ModuleToggle;
+import opentera.render.WorldRenderUtils;
 import org.lwjgl.opengl.GL11;
 
 public class RingHelper implements Module {
@@ -46,15 +47,15 @@ public class RingHelper implements Module {
         ModuleConfigGroup group = config.getOrCreateGroup("General");
         checkBlock = group.addBoolean("Check Block", true, "Whether to only draw while you are holding a block");
         color = group.addColor("Color", -1, "Colour the ring is drawn in");
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, RenderWorldEvent.class, this::onRender);
+        EventBus.CLIENT.register(this, RenderWorldEvent.class, this::onRender);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     private static void corner(WorldRenderer buffer, BlockPos pos, double[] offset, int color) {

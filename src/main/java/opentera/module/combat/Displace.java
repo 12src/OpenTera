@@ -21,15 +21,16 @@ import opentera.config.EnumOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.AttackEntityEvent;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.player.AttackEntityEvent;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitEnchantmentType;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.module.ModuleToggle;
+import opentera.render.WorldRenderUtils;
 import org.lwjgl.opengl.GL11;
 
 public final class Displace implements Module {
@@ -106,18 +107,18 @@ public final class Displace implements Module {
                 "Whether to draw an arrow the way a displaced hit sends the target");
         knockbackColor = esp.addColor("Knockback Color", 0xC0FF5555,
                 "Colour of that arrow");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
         active = true;
-        ModuleUtils.events().register(this, AttackEntityEvent.class, -1, this::attack);
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::update);
-        ModuleUtils.events().register(this, RenderWorldEvent.class, this::render);
+        EventBus.CLIENT.register(this, AttackEntityEvent.class, -1, this::attack);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::update);
+        EventBus.CLIENT.register(this, RenderWorldEvent.class, this::render);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         active = false;
         keepSprint.setDisplacementOverride(null);
         appliedOffset = 0;
@@ -201,7 +202,7 @@ public final class Displace implements Module {
         EntityPlayerSP player = mc.thePlayer;
         if (!active) return false;
         if (!overKeepSprint.get()) {
-            BooleanOption enabled = ModuleUtils.enabled(keepSprint);
+            BooleanOption enabled = ModuleToggle.enabled(keepSprint);
             if (enabled != null && enabled.get() && !player.onGround) return false;
         }
         if (disableInSpawn.get() && PitUtils.inSpawn(player)) return false;

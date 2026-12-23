@@ -2,20 +2,12 @@ package opentera.ui;
 
 import java.util.List;
 
-final class PaletteGroup<T> {
-    private final String name;
-    private final List<T> rows;
+final class PaletteGroup {
+    final String name;
+    final List<OptionRow> rows;
 
-    public PaletteGroup(String name, List<T> rows) {
+    PaletteGroup(String name, List<OptionRow> rows) {
         this.name = name;
         this.rows = rows;
-    }
-
-    String name() {
-        return name;
-    }
-
-    List<T> rows() {
-        return rows;
     }
 }

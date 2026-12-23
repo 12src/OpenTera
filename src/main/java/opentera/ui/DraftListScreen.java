@@ -7,8 +7,9 @@ import java.util.List;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import opentera.config.KeybindOption;
-import opentera.font.TeraFont;
-import opentera.util.GuiUtils;
+import opentera.render.GuiUtils;
+import opentera.render.GuiViewport;
+import opentera.render.font.TeraFont;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
@@ -73,11 +74,11 @@ public abstract class DraftListScreen<T> extends GuiScreen {
     }
 
     protected static float left() {
-        return (ClickGuiState.width - WIDTH) / 2;
+        return (GuiViewport.width() - WIDTH) / 2;
     }
 
     protected static float viewportHeight() {
-        return ClickGuiState.height - TOP - 90;
+        return GuiViewport.height() - TOP - 90;
     }
 
     protected static float buttonWidth(String label) {
@@ -116,16 +117,16 @@ public abstract class DraftListScreen<T> extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         capture.update();
-        ClickGuiState.updateResolution();
+        GuiViewport.updateResolution();
         drawDefaultBackground();
-        float scale = ClickGuiState.scale;
+        float scale = GuiViewport.scale();
         double x = mouseX / scale;
         double y = mouseY / scale;
         GlStateManager.pushMatrix();
         GlStateManager.scale(scale, scale, 1);
         drawHeader(x, y);
         drawList(x, y);
-        TeraFont.mono(11).drawCentered(hint(), ClickGuiState.width / 2, ClickGuiState.height - 60, hintColor());
+        TeraFont.mono(11).drawCentered(hint(), GuiViewport.width() / 2, GuiViewport.height() - 60, hintColor());
         GlStateManager.popMatrix();
     }
 
@@ -140,8 +141,8 @@ public abstract class DraftListScreen<T> extends GuiScreen {
 
     protected void drawButton(String label, float x, float y, float width, double mouseX, double mouseY, boolean primary) {
         boolean hover = GuiUtils.contains(mouseX, mouseY, x, y, width, BUTTON_HEIGHT);
-        int fill = primary ? Theme.accent(hover ? 41 : 20) : hover ? Theme.WHITE_1A : Theme.ROW_HOVER;
-        int border = primary ? (hover ? Theme.accent() : Theme.accent(102)) : Theme.WHITE_1A;
+        int fill = primary ? Theme.accent(hover ? 41 : 20) : hover ? Theme.CONTROL_HOVER : Theme.ROW_HOVER;
+        int border = primary ? (hover ? Theme.accent() : Theme.accent(102)) : Theme.SUBTLE_BORDER;
         GuiUtils.roundedRect(x, y, width, BUTTON_HEIGHT, 8, fill);
         GuiUtils.stroke(x, y, width, BUTTON_HEIGHT, 8, 1, border);
         TeraFont.sans(11.5f).drawCentered(label, x + width / 2, y + 13, primary ? Theme.accent() : SUBTLE_TEXT);
@@ -154,7 +155,7 @@ public abstract class DraftListScreen<T> extends GuiScreen {
         if (!GuiUtils.contains(mouseX, mouseY, x, TOP, WIDTH, height)) {
             mouseX = mouseY = -1000000;
         }
-        GuiUtils.scissor(x, TOP, WIDTH, height, ClickGuiState.scale);
+        GuiUtils.scissor(x, TOP, WIDTH, height, GuiViewport.scale());
         float y = TOP - scroll;
         for (T draft : drafts) {
             float size = draftHeight(draft);
@@ -169,9 +170,9 @@ public abstract class DraftListScreen<T> extends GuiScreen {
         boolean active = capture.isCapturing(draft);
         float width = chipWidth(draft);
         boolean hover = !active && GuiUtils.contains(mouseX, mouseY, x, y, width, CHIP_HEIGHT);
-        GuiUtils.roundedRect(x, y, width, CHIP_HEIGHT, 8, hover ? Theme.WHITE_1A : 0x0dffffff);
+        GuiUtils.roundedRect(x, y, width, CHIP_HEIGHT, 8, hover ? Theme.CONTROL_HOVER : 0x0dffffff);
         if (active) GuiUtils.stroke(x - 3, y - 3, width + 6, CHIP_HEIGHT + 6, 11, 3, Theme.accent(46));
-        GuiUtils.stroke(x, y, width, CHIP_HEIGHT, 8, 1, active ? Theme.accent() : Theme.WHITE_1F);
+        GuiUtils.stroke(x, y, width, CHIP_HEIGHT, 8, 1, active ? Theme.accent() : Theme.BORDER);
         TeraFont font = TeraFont.mono(11.5f);
         font.drawCentered(font.ellipsize(keyText(draft), width - 10), x + width / 2, y + 15,
                 active ? Theme.accent() : 0xffe9edf3);
@@ -183,7 +184,7 @@ public abstract class DraftListScreen<T> extends GuiScreen {
         GuiUtils.roundedRect(x, y, REMOVE_SIZE, REMOVE_SIZE, 6,
                 hover ? GuiUtils.withAlpha(REMOVE_COLOR, 51) : Theme.ROW_HOVER);
         GuiUtils.stroke(x, y, REMOVE_SIZE, REMOVE_SIZE, 6, 1,
-                hover ? GuiUtils.withAlpha(REMOVE_COLOR, 204) : Theme.WHITE_1A);
+                hover ? GuiUtils.withAlpha(REMOVE_COLOR, 204) : Theme.SUBTLE_BORDER);
         GuiUtils.line(x + 7, y + 7, x + REMOVE_SIZE - 7, y + REMOVE_SIZE - 7, 1.5, color);
         GuiUtils.line(x + REMOVE_SIZE - 7, y + 7, x + 7, y + REMOVE_SIZE - 7, 1.5, color);
     }
@@ -191,8 +192,8 @@ public abstract class DraftListScreen<T> extends GuiScreen {
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
         if (capture.mouseClicked(button) || button != 0) return;
-        double x = mouseX / ClickGuiState.scale;
-        double y = mouseY / ClickGuiState.scale;
+        double x = mouseX / GuiViewport.scale();
+        double y = mouseY / GuiViewport.scale();
         clampScroll();
         capture.finish();
         clearFocus();

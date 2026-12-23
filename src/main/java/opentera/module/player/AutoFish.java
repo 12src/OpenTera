@@ -6,10 +6,11 @@ import net.minecraft.entity.projectile.EntityFishHook;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import opentera.config.ModuleConfig;
-import opentera.event.ClientTickStartEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class AutoFish implements Module {
     private boolean waitingToCast;
@@ -34,15 +35,15 @@ public class AutoFish implements Module {
 
     @Override
     public void init(ModuleConfig config) {
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::onTick);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         waitingToCast = false;
         hookRose = false;
     }

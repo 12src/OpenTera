@@ -2,8 +2,8 @@ package opentera.ui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiTextField;
-import opentera.font.TeraFont;
-import opentera.util.GuiUtils;
+import opentera.render.GuiUtils;
+import opentera.render.font.TeraFont;
 
 public class TeraTextField extends GuiTextField {
     private final TeraFont font;

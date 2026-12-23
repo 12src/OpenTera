@@ -6,9 +6,8 @@ import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.ui.HealthWidget;
+import opentera.module.ModuleToggle;
 import opentera.ui.WidgetUtils;
-import opentera.util.ModuleUtils;
 
 public class HealthHud implements Module {
     private HealthWidget widget;
@@ -37,7 +36,7 @@ public class HealthHud implements Module {
                 "Whether to draw your health with Minecraft's own font");
         widget = new HealthWidget(halve, vanilla);
         WidgetUtils.register(config, group, widget, null, null, Anchor.CENTER, 0, 40, true);
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {

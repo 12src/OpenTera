@@ -6,9 +6,8 @@ import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.ui.PotionWidget;
+import opentera.module.ModuleToggle;
 import opentera.ui.WidgetUtils;
-import opentera.util.ModuleUtils;
 
 public class PotionHud implements Module {
     private PotionWidget widget;
@@ -35,7 +34,7 @@ public class PotionHud implements Module {
                 "Whether to draw the potion timers with Minecraft's own font");
         widget = new PotionWidget(vanilla);
         WidgetUtils.register(config, group, widget, "Perk", Anchor.BOTTOM_LEFT, Anchor.TOP_LEFT, 0, 16, true);
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {

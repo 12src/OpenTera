@@ -3,8 +3,8 @@ package opentera.mixin;
 import net.minecraft.block.BlockBarrier;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.EnumWorldBlockLayer;
-import opentera.event.BarrierRenderEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.render.BarrierRenderEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,7 +26,7 @@ public class MixinBlockBarrier {
 
     private static IBlockState getBarrierAppearance() {
         BarrierRenderEvent event = new BarrierRenderEvent(null);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return event.getState();
     }
 }

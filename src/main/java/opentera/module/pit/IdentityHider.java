@@ -15,18 +15,19 @@ import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
 import opentera.config.StringOption;
-import opentera.event.CapeEvent;
-import opentera.event.ChatLineEvent;
-import opentera.event.ExperienceEvent;
-import opentera.event.FormatNameEvent;
-import opentera.event.SkinEvent;
-import opentera.event.TabListEvent;
+import opentera.event.EventBus;
+import opentera.event.gui.ChatLineEvent;
+import opentera.event.gui.ExperienceEvent;
+import opentera.event.gui.TabListEvent;
+import opentera.event.player.CapeEvent;
+import opentera.event.player.FormatNameEvent;
+import opentera.event.player.SkinEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitEventType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitEventType;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.ModuleToggle;
 
 public final class IdentityHider implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -107,20 +108,20 @@ public final class IdentityHider implements Module {
                 "Whether your skin is drawn as the default one");
         hideCape = textures.addBoolean("Hide Cape", false,
                 "Whether your cape is hidden");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, CapeEvent.class, this::cape);
-        ModuleUtils.events().register(this, ChatLineEvent.class, this::chat);
-        ModuleUtils.events().register(this, ExperienceEvent.class, this::experience);
-        ModuleUtils.events().register(this, FormatNameEvent.class, this::format);
-        ModuleUtils.events().register(this, SkinEvent.class, this::skin);
-        ModuleUtils.events().register(this, TabListEvent.class, this::tab);
+        EventBus.CLIENT.register(this, CapeEvent.class, this::cape);
+        EventBus.CLIENT.register(this, ChatLineEvent.class, this::chat);
+        EventBus.CLIENT.register(this, ExperienceEvent.class, this::experience);
+        EventBus.CLIENT.register(this, FormatNameEvent.class, this::format);
+        EventBus.CLIENT.register(this, SkinEvent.class, this::skin);
+        EventBus.CLIENT.register(this, TabListEvent.class, this::tab);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     private String roman() {

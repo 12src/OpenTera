@@ -25,6 +25,13 @@ public class ModuleConfig {
         return new ArrayList<>(groups.values());
     }
 
+    public boolean hasOptions() {
+        for (ModuleConfigGroup group : groups.values()) {
+            if (!group.getOptions().isEmpty()) return true;
+        }
+        return false;
+    }
+
     public String getName() {
         return name;
     }

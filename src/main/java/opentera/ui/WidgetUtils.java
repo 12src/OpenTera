@@ -8,6 +8,7 @@ import opentera.config.DoubleOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
 import opentera.config.PositionOption;
+import opentera.render.GuiViewport;
 
 public class WidgetUtils {
     private static final int MAX_DEPTH = 4;
@@ -41,13 +42,26 @@ public class WidgetUtils {
                 group.addBoolean("Text Shadow", hide.getPreset() && widget.vanillaOption().getPreset(),
                         "Whether to draw " + widget.name() + " with a drop shadow behind its text");
         DoubleOption scale = group.addDouble("Scale", 1, 0, 2, 2, "x", "How big " + widget.name() + " is drawn");
-        configure(config, widget, hide, rounded, shadow, scale, reference, refAnchor, anchor, x, y);
+        widget.configure(hide, rounded, scale, shadow);
+        registerPosition(config, widget, reference, refAnchor, anchor, x, y);
     }
 
-    public static void configure(ModuleConfig config, Widget widget, BooleanOption hide, BooleanOption rounded,
-                                 BooleanOption shadow, DoubleOption scale, String reference, Anchor refAnchor,
-                                 Anchor anchor, float x, float y) {
-        widget.configure(hide, rounded, scale, shadow);
+    public static BooleanOption registerSeparate(ModuleConfig config, Widget parent, Widget widget, String name,
+                                                 Anchor refAnchor, float x, float y) {
+        BooleanOption separate = config.getOrCreateGroup("Widgets").addBoolean("Separate " + name, false,
+                "Whether to draw " + name + " in a widget of its own");
+        separate.observe(value -> {
+            if (!visible.contains(parent)) return;
+            if (value) show(widget);
+            else hide(widget);
+        });
+        widget.shareStyle(parent);
+        registerPosition(config, widget, parent.name(), refAnchor, Anchor.TOP_LEFT, x, y);
+        return separate;
+    }
+
+    private static void registerPosition(ModuleConfig config, Widget widget, String reference,
+                                         Anchor refAnchor, Anchor anchor, float x, float y) {
         widget.setPosition(config.getOrCreateGroup("Positions").addPosition(widget.name(), reference,
                 refAnchor, anchor, x, y, "Where " + widget.name() + " sits on the screen"));
         registered.add(widget);
@@ -86,7 +100,7 @@ public class WidgetUtils {
     }
 
     private static float size(Widget widget, boolean horizontal) {
-        if (widget == null) return horizontal ? ClickGuiState.width : ClickGuiState.height;
+        if (widget == null) return horizontal ? GuiViewport.width() : GuiViewport.height();
         // Hidden widgets still anchor their neighbours, but occupy no space.
         if (!visible.contains(widget)) return 0;
         return horizontal ? widget.scaledWidth() : widget.scaledHeight();
@@ -94,8 +108,8 @@ public class WidgetUtils {
 
     public static void place(Widget widget, Anchor anchor, float x, float y) {
         widget.position().set(anchor,
-                x - (ClickGuiState.width - widget.scaledWidth()) * anchor.getX(),
-                y - (ClickGuiState.height - widget.scaledHeight()) * anchor.getY());
+                x - (GuiViewport.width() - widget.scaledWidth()) * anchor.getX(),
+                y - (GuiViewport.height() - widget.scaledHeight()) * anchor.getY());
     }
 
     public static Widget nearest(Widget widget, float x, float y) {

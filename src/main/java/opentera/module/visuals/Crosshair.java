@@ -11,11 +11,12 @@ import opentera.config.ColorOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
 import opentera.config.StringOption;
-import opentera.event.RenderHudEvent;
+import opentera.event.EventBus;
+import opentera.event.render.RenderHudEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.GuiUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
+import opentera.render.GuiUtils;
 
 public class Crosshair implements Module {
     private static final int[] COLORS = {
@@ -58,16 +59,16 @@ public class Crosshair implements Module {
         hitColor = group.addColor("Hit Color", 0xFFFF4040, "Colour the inner lines take while a player is under the crosshair");
         code.observe(this::parse);
         parse(code.get());
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
         GuiIngameForge.renderCrosshairs = false;
-        ModuleUtils.events().register(this, RenderHudEvent.class, this::onRender);
+        EventBus.CLIENT.register(this, RenderHudEvent.class, this::onRender);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         GuiIngameForge.renderCrosshairs = true;
     }
 

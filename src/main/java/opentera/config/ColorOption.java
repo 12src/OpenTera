@@ -1,35 +1,8 @@
 package opentera.config;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.IntConsumer;
-
-public class ColorOption {
-    private final String name;
-    private final int preset;
-    private final String description;
-    private final List<IntConsumer> observers = new ArrayList<>();
-    private int value;
-
+public class ColorOption extends IntValueOption {
     public ColorOption(String name, int preset, String description) {
-        this.name = name;
-        this.preset = preset;
-        this.description = description;
-        this.value = preset;
-    }
-
-    public int get() {
-        return value;
-    }
-
-    public void set(int next) {
-        if (value == next) return;
-        value = next;
-        observers.forEach(observer -> observer.accept(next));
-    }
-
-    public void observe(IntConsumer observer) {
-        observers.add(observer);
+        super(OptionType.COLOR, name, preset, description);
     }
 
     public static String toHex(int argb) {
@@ -50,17 +23,5 @@ public class ColorOption {
             color = color << 4 | digit;
         }
         return (int) (digits.length() == 6 ? color | 0xFF000000L : color);
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public int getPreset() {
-        return preset;
-    }
-
-    public String getDescription() {
-        return description;
     }
 }

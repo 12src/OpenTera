@@ -8,13 +8,14 @@ import net.minecraft.util.BlockPos;
 import opentera.config.ColorOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.pit.PitMapType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitMapType;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.module.ModuleToggle;
+import opentera.render.WorldRenderUtils;
 
 public class SewerEsp implements Module {
     private ColorOption fill;
@@ -40,15 +41,15 @@ public class SewerEsp implements Module {
         ModuleConfigGroup group = config.getOrCreateGroup("General");
         fill = group.addColor("Box Color", 0x80FFAA00, "Colour the chests are filled with");
         outline = group.addColor("Outline Color", 0x80FFAA00, "Colour of the edges of the box");
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, RenderWorldEvent.class, this::onRender);
+        EventBus.CLIENT.register(this, RenderWorldEvent.class, this::onRender);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     private static boolean inSewer(double x, double y, double z) {

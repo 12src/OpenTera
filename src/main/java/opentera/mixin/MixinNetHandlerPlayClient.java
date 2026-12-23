@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.client.network.NetworkPlayerInfo;
-import opentera.event.TabEntryEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.gui.TabEntryEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -39,7 +39,7 @@ public class MixinNetHandlerPlayClient {
     private static boolean isHidden(NetworkPlayerInfo info) {
         if (info == null) return false;
         TabEntryEvent event = new TabEntryEvent(info);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return event.isCancelled();
     }
 }

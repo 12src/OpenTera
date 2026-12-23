@@ -2,8 +2,8 @@ package opentera.mixin;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
-import opentera.event.FovModifierEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.render.FovModifierEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +19,7 @@ public class MixinAbstractClientPlayer {
     public void modifyFov(CallbackInfoReturnable<Float> callback) {
         if (CLIENT.thePlayer != (Object) this) return;
         FovModifierEvent event = new FovModifierEvent(callback.getReturnValue());
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         callback.setReturnValue(event.getModifier());
     }
 }

@@ -3,9 +3,9 @@ package opentera.mixin;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
-import opentera.event.RenderEntityTicksEvent;
-import opentera.util.ModuleUtils;
-import opentera.util.MoveFix;
+import opentera.event.EventBus;
+import opentera.event.render.RenderEntityTicksEvent;
+import opentera.game.input.MoveFix;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -27,7 +27,7 @@ public class MixinRenderManager {
     public boolean renderWithTicks(RenderManager manager, Entity entity, float ticks, boolean hideDebugBox) {
         RenderEntityTicksEvent event = new RenderEntityTicksEvent(entity);
         event.setPartialTicks(ticks);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return manager.renderEntityStatic(entity, event.getPartialTicks(), hideDebugBox);
     }
 

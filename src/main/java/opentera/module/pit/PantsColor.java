@@ -2,13 +2,14 @@ package opentera.module.pit;
 
 import net.minecraft.util.EnumChatFormatting;
 import opentera.config.ModuleConfig;
-import opentera.event.TooltipEvent;
+import opentera.event.EventBus;
+import opentera.event.gui.TooltipEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitItemType;
+import opentera.game.pit.PitMysticItem;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitItemType;
-import opentera.pit.PitMysticItem;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class PantsColor implements Module {
     private static final String[] COLORS = {"Red", "Yellow", "Blue", "Orange", "Green"};
@@ -34,15 +35,15 @@ public class PantsColor implements Module {
 
     @Override
     public void init(ModuleConfig config) {
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, TooltipEvent.class, this::onTooltip);
+        EventBus.CLIENT.register(this, TooltipEvent.class, this::onTooltip);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     public void onTooltip(TooltipEvent event) {

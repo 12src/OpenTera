@@ -5,11 +5,12 @@ import net.minecraft.network.play.server.S12PacketEntityVelocity;
 import net.minecraft.potion.Potion;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
-import opentera.event.MovementInputUpdateEvent;
-import opentera.event.PacketReceiveEvent;
+import opentera.event.EventBus;
+import opentera.event.input.MovementInputUpdateEvent;
+import opentera.event.network.PacketReceiveEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class JumpReset implements Module {
     private static final Minecraft mc = Minecraft.getMinecraft();
@@ -35,16 +36,16 @@ public class JumpReset implements Module {
     public void init(ModuleConfig config) {
         disableWithJumpBoost = config.getOrCreateGroup("General").addBoolean("Disable With Jump Boost", true,
                 "Whether to stop while you have Jump Boost, whose extra height the reset would waste");
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onPacket);
-        ModuleUtils.events().register(this, MovementInputUpdateEvent.class, this::onInput);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::onPacket);
+        EventBus.CLIENT.register(this, MovementInputUpdateEvent.class, this::onInput);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         receivedVelocity = false;
     }
 

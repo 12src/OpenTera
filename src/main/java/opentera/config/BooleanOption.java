@@ -4,17 +4,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-public class BooleanOption {
-    private final String name;
+public class BooleanOption extends Option {
     private final boolean preset;
-    private final String description;
     private final List<Consumer<Boolean>> observers = new ArrayList<>();
     private boolean value;
 
     public BooleanOption(String name, boolean preset, String description) {
-        this.name = name;
+        super(OptionType.BOOLEAN, name, description);
         this.preset = preset;
-        this.description = description;
         this.value = preset;
     }
 
@@ -32,15 +29,7 @@ public class BooleanOption {
         observers.add(observer);
     }
 
-    public String getName() {
-        return name;
-    }
-
     public boolean getPreset() {
         return preset;
-    }
-
-    public String getDescription() {
-        return description;
     }
 }

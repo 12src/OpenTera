@@ -2,9 +2,7 @@ package opentera.config;
 
 import java.util.Locale;
 
-public class PositionOption {
-    private final String name;
-    private final String description;
+public class PositionOption extends Option {
     private final String presetReference;
     private final Anchor presetRefAnchor;
     private final Anchor presetAnchor;
@@ -18,8 +16,7 @@ public class PositionOption {
 
     public PositionOption(String name, String reference, Anchor refAnchor, Anchor anchor,
                           float x, float y, String description) {
-        this.name = name;
-        this.description = description;
+        super(OptionType.POSITION, name, description);
         this.presetReference = reference;
         this.presetRefAnchor = refAnchor;
         this.presetAnchor = anchor;
@@ -71,14 +68,6 @@ public class PositionOption {
             if (anchor.getName().equalsIgnoreCase(label)) return anchor;
         }
         return null;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public String getDescription() {
-        return description;
     }
 
     public String getPresetReference() {

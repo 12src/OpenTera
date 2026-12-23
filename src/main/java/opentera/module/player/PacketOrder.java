@@ -12,39 +12,34 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C00PacketKeepAlive;
 import net.minecraft.network.play.client.C02PacketUseEntity;
 import net.minecraft.network.play.client.C03PacketPlayer;
-import net.minecraft.network.play.client.C07PacketPlayerDigging;
-import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
 import net.minecraft.network.play.client.C09PacketHeldItemChange;
 import net.minecraft.network.play.client.C0APacketAnimation;
-import net.minecraft.network.play.client.C0BPacketEntityAction;
-import net.minecraft.network.play.client.C0DPacketCloseWindow;
-import net.minecraft.network.play.client.C0EPacketClickWindow;
-import net.minecraft.network.play.client.C16PacketClientStatus;
 import net.minecraft.network.play.client.C19PacketResourcePackStatus;
 import net.minecraft.util.ChatComponentText;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.AttackEntityEvent;
-import opentera.event.ClientTickStartEvent;
 import opentera.event.EventBus;
-import opentera.event.ItemUseStopEvent;
-import opentera.event.MouseAction;
-import opentera.event.MouseActionEvent;
-import opentera.event.PacketDispatchEvent;
-import opentera.event.PacketSendEvent;
-import opentera.event.ScreenCloseEvent;
-import opentera.event.SlotClickEvent;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.gui.ScreenCloseEvent;
+import opentera.event.gui.SlotClickEvent;
+import opentera.event.input.MouseAction;
+import opentera.event.input.MouseActionEvent;
+import opentera.event.network.PacketDispatchEvent;
+import opentera.event.network.PacketSendEvent;
+import opentera.event.player.AttackEntityEvent;
+import opentera.event.player.ItemUseStopEvent;
+import opentera.game.chat.MessageLevel;
+import opentera.game.chat.MessageUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.MessageLevel;
-import opentera.util.MessageUtils;
-import opentera.util.ModuleUtils;
 
 import static opentera.module.player.PacketAction.*;
 
 public final class PacketOrder implements Module {
+    private static final String MISSING_INTERACT = "sent interact at without the interact that follows it";
     private final Minecraft mc = Minecraft.getMinecraft();
+    // Send listeners can defer packets, so the dispatch history can differ from the requested actions.
     private final List<PacketAction> sent = new ArrayList<>();
     private final List<PacketAction> dispatched = new ArrayList<>();
     private final Deque<Integer> errors = new ArrayDeque<>();
@@ -79,7 +74,7 @@ public final class PacketOrder implements Module {
                 "Whether to name a tick's packets in chat when they went out of order");
         disconnect = group.addBoolean("Disconnect", false,
                 "Whether to leave the server once 3 ticks have sent packets out of order within a minute");
-        EventBus events = ModuleUtils.events();
+        EventBus events = EventBus.CLIENT;
         events.register(this, AttackEntityEvent.class, 1, event -> {
             if (!allows(ATTACK)) event.setCancelled(true);
         });
@@ -156,54 +151,6 @@ public final class PacketOrder implements Module {
         }
     }
 
-    static boolean isOpenInventory(Packet<?> packet) {
-        return packet instanceof C16PacketClientStatus && ((C16PacketClientStatus) packet).getStatus()
-                == C16PacketClientStatus.EnumState.OPEN_INVENTORY_ACHIEVEMENT;
-    }
-
-    private static PacketAction action(Packet<?> packet) {
-        if (packet instanceof C02PacketUseEntity) {
-            return ((C02PacketUseEntity) packet).getAction() == C02PacketUseEntity.Action.ATTACK ? ATTACK : INTERACT;
-        }
-        if (packet instanceof C08PacketPlayerBlockPlacement) {
-            return ((C08PacketPlayerBlockPlacement) packet).getPlacedBlockDirection() == 255 ? USE : PLACE;
-        }
-        if (packet instanceof C07PacketPlayerDigging) {
-            switch (((C07PacketPlayerDigging) packet).getStatus()) {
-                case START_DESTROY_BLOCK:
-                case ABORT_DESTROY_BLOCK:
-                case STOP_DESTROY_BLOCK: return DIG;
-                case RELEASE_USE_ITEM: return RELEASE;
-                case DROP_ITEM:
-                case DROP_ALL_ITEMS: return DROP;
-                default: return null;
-            }
-        }
-        if (packet instanceof C09PacketHeldItemChange) return SLOT;
-        if (packet instanceof C0BPacketEntityAction) {
-            switch (((C0BPacketEntityAction) packet).getAction()) {
-                case START_SNEAKING:
-                case STOP_SNEAKING: return SNEAK;
-                case START_SPRINTING:
-                case STOP_SPRINTING: return SPRINT;
-                case STOP_SLEEPING: return LEAVE_BED;
-                case RIDING_JUMP: return MOUNT_JUMP;
-                case OPEN_INVENTORY: return OPEN_INVENTORY;
-                default: return null;
-            }
-        }
-        if (packet instanceof C0DPacketCloseWindow) return CLOSE_INVENTORY;
-        if (packet instanceof C0EPacketClickWindow) {
-            switch (((C0EPacketClickWindow) packet).getMode()) {
-                case 0:
-                case 6: return PICK_UP;
-                case 1: return QUICK_MOVE;
-                default: return CLICK;
-            }
-        }
-        return isOpenInventory(packet) ? OPEN_INVENTORY : null;
-    }
-
     private void onTick() {
         tick++;
         sent.clear();
@@ -223,7 +170,7 @@ public final class PacketOrder implements Module {
             sent.clear();
             return;
         }
-        PacketAction next = action(event.getPacket());
+        PacketAction next = PacketAction.from(event.getPacket());
         if (next != null) sent.add(next);
     }
 
@@ -243,7 +190,7 @@ public final class PacketOrder implements Module {
             return;
         }
         if (packet instanceof C03PacketPlayer) {
-            if (awaitingInteract) report("sent interact at without the interact that follows it");
+            if (awaitingInteract) report(MISSING_INTERACT);
             resetDispatch();
             return;
         }
@@ -256,7 +203,7 @@ public final class PacketOrder implements Module {
             changedSlot = false;
             swung = false;
         }
-        PacketAction next = action(packet);
+        PacketAction next = PacketAction.from(packet);
         if (next != null) dispatched.add(next);
     }
 
@@ -265,7 +212,7 @@ public final class PacketOrder implements Module {
             String error = checkEntity((C02PacketUseEntity) packet);
             if (error != null) return error;
         }
-        PacketAction next = action(packet);
+        PacketAction next = PacketAction.from(packet);
         if (next == null || allows(dispatched, next)) return null;
         StringJoiner previous = new StringJoiner(", ");
         for (PacketAction entry : dispatched) previous.add(entry.getLabel());
@@ -284,7 +231,7 @@ public final class PacketOrder implements Module {
         Entity target = resolveTarget(packet);
         if (target instanceof EntityArmorStand) return null;
         if (packet.getAction() == C02PacketUseEntity.Action.INTERACT_AT) {
-            return awaitingInteract ? "sent interact at without the interact that follows it" : null;
+            return awaitingInteract ? MISSING_INTERACT : null;
         }
         if (!awaitingInteract) return "sent interact without a preceding interact at";
         if (target != null && interactTarget != null && target != interactTarget) {

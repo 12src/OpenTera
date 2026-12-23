@@ -7,15 +7,16 @@ import net.minecraft.network.play.server.S08PacketPlayerPosLook;
 import net.minecraft.network.play.server.S12PacketEntityVelocity;
 import net.minecraft.util.MovementInput;
 import opentera.config.ModuleConfig;
-import opentera.event.MovementInputUpdateEvent;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.PacketSendEvent;
-import opentera.event.PlayerRotateEvent;
-import opentera.event.PlayerTickEndEvent;
-import opentera.event.PlayerTickStartEvent;
+import opentera.event.EventBus;
+import opentera.event.input.MovementInputUpdateEvent;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.event.network.PacketSendEvent;
+import opentera.event.player.PlayerRotateEvent;
+import opentera.event.player.PlayerTickEndEvent;
+import opentera.event.player.PlayerTickStartEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class Stasis implements Module {
     private static final float[] YAW_OFFSETS = {0, 1, 0, -1};
@@ -47,7 +48,7 @@ public class Stasis implements Module {
 
     @Override
     public void init(ModuleConfig config) {
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
@@ -55,16 +56,16 @@ public class Stasis implements Module {
         applyingVelocity = false;
         EntityPlayerSP player = Minecraft.getMinecraft().thePlayer;
         if (player != null) saveMotion(player);
-        ModuleUtils.events().register(this, MovementInputUpdateEvent.class, this::onInput);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onReceive);
-        ModuleUtils.events().register(this, PacketSendEvent.class, this::onSend);
-        ModuleUtils.events().register(this, PlayerRotateEvent.class, -1, this::onRotate);
-        ModuleUtils.events().register(this, PlayerTickStartEvent.class, this::onTickStart);
-        ModuleUtils.events().register(this, PlayerTickEndEvent.class, this::onTickEnd);
+        EventBus.CLIENT.register(this, MovementInputUpdateEvent.class, this::onInput);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::onReceive);
+        EventBus.CLIENT.register(this, PacketSendEvent.class, this::onSend);
+        EventBus.CLIENT.register(this, PlayerRotateEvent.class, -1, this::onRotate);
+        EventBus.CLIENT.register(this, PlayerTickStartEvent.class, this::onTickStart);
+        EventBus.CLIENT.register(this, PlayerTickEndEvent.class, this::onTickEnd);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         EntityPlayerSP player = Minecraft.getMinecraft().thePlayer;
         if (player == null) return;
         player.motionX = motionX;
@@ -81,7 +82,7 @@ public class Stasis implements Module {
     public void onReceive(PacketReceiveEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
         if (event.getPacket() instanceof S08PacketPlayerPosLook) {
-            mc.addScheduledTask(() -> ModuleUtils.enabled(this).set(false));
+            mc.addScheduledTask(() -> ModuleToggle.enabled(this).set(false));
             return;
         }
         if (!(event.getPacket() instanceof S12PacketEntityVelocity)) return;

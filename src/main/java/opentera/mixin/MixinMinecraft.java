@@ -2,15 +2,15 @@ package opentera.mixin;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
-import opentera.event.ClientTickEndEvent;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.FocusLossEvent;
-import opentera.event.InputUpdateEndEvent;
-import opentera.event.InputUpdateStartEvent;
-import opentera.event.MouseAction;
-import opentera.event.MouseActionEvent;
-import opentera.event.WorldUnloadEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickEndEvent;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.client.FocusLossEvent;
+import opentera.event.input.InputUpdateEndEvent;
+import opentera.event.input.InputUpdateStartEvent;
+import opentera.event.input.MouseAction;
+import opentera.event.input.MouseActionEvent;
+import opentera.event.world.WorldUnloadEvent;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 public class MixinMinecraft {
     private boolean isMouseActionCancelled(MouseAction action) {
         MouseActionEvent event = new MouseActionEvent(action);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return event.isCancelled();
     }
 
@@ -44,36 +44,36 @@ public class MixinMinecraft {
     @Inject(method = "setIngameNotInFocus", at = @At("HEAD"), cancellable = true)
     public void onFocusLoss(CallbackInfo callback) {
         FocusLossEvent event = new FocusLossEvent();
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         if (event.isCancelled()) callback.cancel();
     }
 
     @Inject(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V",
             at = @At("HEAD"))
     public void onWorldChange(WorldClient nextWorld, String message, CallbackInfo callback) {
-        if (((Minecraft) (Object) this).theWorld != null) ModuleUtils.events().post(new WorldUnloadEvent());
+        if (((Minecraft) (Object) this).theWorld != null) EventBus.CLIENT.post(new WorldUnloadEvent());
     }
 
     @Inject(method = "runTick", at = @At("HEAD"))
     public void onTickStart(CallbackInfo callback) {
-        ModuleUtils.events().post(new ClientTickStartEvent());
+        EventBus.CLIENT.post(new ClientTickStartEvent());
     }
 
     @Inject(method = "runTick", at = @At("TAIL"))
     public void onTickEnd(CallbackInfo callback) {
-        ModuleUtils.events().post(new ClientTickEndEvent());
+        EventBus.CLIENT.post(new ClientTickEndEvent());
     }
 
     @Inject(method = "runTick", at = @At(value = "FIELD", opcode = Opcodes.GETFIELD,
             target = "Lnet/minecraft/client/settings/GameSettings;keyBindsHotbar:[Lnet/minecraft/client/settings/KeyBinding;"),
             locals = LocalCapture.CAPTURE_FAILHARD)
     public void onInputStart(CallbackInfo callback, int slot) {
-        if (slot == 0) ModuleUtils.events().post(new InputUpdateStartEvent());
+        if (slot == 0) EventBus.CLIENT.post(new InputUpdateStartEvent());
     }
 
     @Inject(method = "runTick", at = @At(value = "FIELD", opcode = Opcodes.GETFIELD,
             target = "Lnet/minecraft/client/settings/GameSettings;chatVisibility:Lnet/minecraft/entity/player/EntityPlayer$EnumChatVisibility;"))
     public void onInputEnd(CallbackInfo callback) {
-        ModuleUtils.events().post(new InputUpdateEndEvent());
+        EventBus.CLIENT.post(new InputUpdateEndEvent());
     }
 }

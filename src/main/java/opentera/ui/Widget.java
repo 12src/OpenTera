@@ -4,8 +4,8 @@ import net.minecraft.client.renderer.GlStateManager;
 import opentera.config.BooleanOption;
 import opentera.config.DoubleOption;
 import opentera.config.PositionOption;
-import opentera.font.TeraFont;
-import opentera.util.GuiUtils;
+import opentera.render.GuiUtils;
+import opentera.render.font.TeraFont;
 
 public abstract class Widget {
     private final BooleanOption vanilla;
@@ -91,6 +91,10 @@ public abstract class Widget {
         this.rounded = rounded;
         this.scale = scale;
         this.textShadow = textShadow;
+    }
+
+    void shareStyle(Widget parent) {
+        configure(parent.hideBackground, parent.rounded, parent.scale, parent.textShadow);
     }
 
     void setPosition(PositionOption position) {

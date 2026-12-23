@@ -1,8 +1,8 @@
 package opentera.mixin;
 
 import net.minecraft.entity.projectile.EntityArrow;
-import opentera.event.ArrowVelocityEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.world.ArrowVelocityEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,6 +15,6 @@ public class MixinEntityArrow {
     public void onArrowVelocity(double x, double y, double z, CallbackInfo callback) {
         EntityArrow arrow = (EntityArrow) (Object) this;
         if (arrow.ticksExisted != 0) return;
-        ModuleUtils.events().post(new ArrowVelocityEvent(arrow));
+        EventBus.CLIENT.post(new ArrowVelocityEvent(arrow));
     }
 }

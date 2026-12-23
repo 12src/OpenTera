@@ -8,14 +8,15 @@ import net.minecraft.entity.player.EntityPlayer;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.AttackEntityEvent;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.PlayerTickStartEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.player.AttackEntityEvent;
+import opentera.event.player.PlayerTickStartEvent;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitEnchantmentType;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
+import opentera.module.ModuleToggle;
 
 public final class KeepSprint implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -53,17 +54,17 @@ public final class KeepSprint implements Module {
                 "Whether to stop while inside the Pit spawn");
         requiresSomber = general.addBoolean("Requires Somber", false,
                 "Whether to run only while wearing Somber pants");
-        ModuleUtils.init(config, false, 0, this::enable, this::disable);
+        ModuleToggle.register(config, false, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, AttackEntityEvent.class, this::attack);
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::tick);
-        ModuleUtils.events().register(this, PlayerTickStartEvent.class, this::land);
+        EventBus.CLIENT.register(this, AttackEntityEvent.class, this::attack);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::tick);
+        EventBus.CLIENT.register(this, PlayerTickStartEvent.class, this::land);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         armed = resume = false;
     }
 

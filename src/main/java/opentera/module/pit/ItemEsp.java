@@ -13,13 +13,14 @@ import opentera.config.BooleanOption;
 import opentera.config.ColorOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.module.ModuleToggle;
+import opentera.render.WorldRenderUtils;
 
 public class ItemEsp implements Module {
     private static final Pattern INGOTS = Pattern.compile("^Ingots: \\d+/\\d+$");
@@ -63,15 +64,15 @@ public class ItemEsp implements Module {
         showMystics = mystics.addBoolean("Show Mystics", true, "Whether to highlight mystic items that have never been enchanted");
         mysticFill = mystics.addColor("Mystic Box Color", 0x80FFAA00, "Colour mystics are filled with");
         mysticOutline = mystics.addColor("Mystic Outline Color", 0x80FFAA00, "Colour of the edges of the box");
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, RenderWorldEvent.class, this::onRender);
+        EventBus.CLIENT.register(this, RenderWorldEvent.class, this::onRender);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 
     private static boolean hasScoreboardLine(Pattern pattern) {

@@ -1,10 +1,11 @@
 package opentera.module.visuals;
 
 import opentera.config.ModuleConfig;
-import opentera.event.CameraClipEvent;
+import opentera.event.EventBus;
+import opentera.event.render.CameraClipEvent;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class ViewClip implements Module {
     @Override
@@ -24,14 +25,14 @@ public class ViewClip implements Module {
 
     @Override
     public void init(ModuleConfig config) {
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, CameraClipEvent.class, event -> event.setCancelled(true));
+        EventBus.CLIENT.register(this, CameraClipEvent.class, event -> event.setCancelled(true));
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
     }
 }

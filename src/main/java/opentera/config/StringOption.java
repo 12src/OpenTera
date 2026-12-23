@@ -5,17 +5,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-public class StringOption {
-    private final String name;
+public class StringOption extends Option {
     private final String preset;
-    private final String description;
     private final List<Consumer<String>> observers = new ArrayList<>();
     private String value;
 
     public StringOption(String name, String preset, String description) {
-        this.name = name;
+        super(OptionType.STRING, name, description);
         this.preset = preset;
-        this.description = description;
         this.value = preset;
     }
 
@@ -33,15 +30,7 @@ public class StringOption {
         observers.add(observer);
     }
 
-    public String getName() {
-        return name;
-    }
-
     public String getPreset() {
         return preset;
-    }
-
-    public String getDescription() {
-        return description;
     }
 }

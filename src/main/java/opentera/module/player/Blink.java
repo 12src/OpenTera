@@ -9,13 +9,14 @@ import opentera.config.BooleanOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickEndEvent;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.PacketSendEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickEndEvent;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.event.network.PacketSendEvent;
 import opentera.mixin.AccessorNetworkManager;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class Blink implements Module {
     private final Queue<Packet<?>> outgoing = new ConcurrentLinkedQueue<>();
@@ -46,18 +47,18 @@ public class Blink implements Module {
                 "Turns off and sends the held packets after this many ticks");
         holdIncoming = general.addBoolean("Hold Incoming", true,
                 "Also holds back what the server sends until the module turns off");
-        ModuleUtils.init(config, false, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, false, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
         ticks = 0;
-        ModuleUtils.events().register(this, PacketSendEvent.class, -3, this::onSend);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onReceive);
-        ModuleUtils.events().register(this, ClientTickEndEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, PacketSendEvent.class, -3, this::onSend);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::onReceive);
+        EventBus.CLIENT.register(this, ClientTickEndEvent.class, this::onTick);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.getNetHandler() == null || !mc.getNetHandler().getNetworkManager().isChannelOpen()) {
             outgoing.clear();
@@ -89,7 +90,7 @@ public class Blink implements Module {
 
     public void onTick(ClientTickEndEvent event) {
         if (Minecraft.getMinecraft().thePlayer == null || ++ticks >= limit.get()) {
-            ModuleUtils.enabled(this).set(false);
+            ModuleToggle.enabled(this).set(false);
         }
     }
 }

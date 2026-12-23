@@ -13,15 +13,16 @@ import opentera.config.DoubleOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.RenderItemOverlayEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.event.render.RenderItemOverlayEvent;
+import opentera.game.chat.MessageLevel;
+import opentera.game.chat.MessageUtils;
+import opentera.game.pit.PitMysticItem;
 import opentera.module.Category;
 import opentera.module.Module;
-import opentera.pit.PitMysticItem;
-import opentera.util.MessageLevel;
-import opentera.util.MessageUtils;
-import opentera.util.ModuleUtils;
+import opentera.module.ModuleToggle;
 
 public class LowLifeAlert implements Module {
     private IntOption threshold;
@@ -67,17 +68,17 @@ public class LowLifeAlert implements Module {
         dangerColor = counter.addColor("Danger Color", 0xFFFF5555, "Colour of a count at or below the danger threshold");
         warningColor = counter.addColor("Warning Color", 0xFFFFAA00, "Colour of a count at or below the warning threshold");
         safeColor = counter.addColor("Safe Color", 0xFF55FF55, "Colour of a count above the warning threshold");
-        ModuleUtils.init(config, true, 0, this::onEnable, this::onDisable);
+        ModuleToggle.register(config, true, 0, this::onEnable, this::onDisable);
     }
 
     public void onEnable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::onTick);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::onChat);
-        ModuleUtils.events().register(this, RenderItemOverlayEvent.class, this::onOverlay);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::onTick);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::onChat);
+        EventBus.CLIENT.register(this, RenderItemOverlayEvent.class, this::onOverlay);
     }
 
     public void onDisable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         delay = -1;
     }
 

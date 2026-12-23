@@ -30,27 +30,28 @@ import opentera.config.ColorOption;
 import opentera.config.IntOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.DepthMaskEvent;
-import opentera.event.InputUpdateStartEvent;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.PacketSendEvent;
-import opentera.event.PickEntityEvent;
-import opentera.event.RenderGlintEvent;
-import opentera.event.RenderPlayerEndEvent;
-import opentera.event.RenderPlayerStartEvent;
-import opentera.event.RenderWorldEvent;
+import opentera.event.EventBus;
+import opentera.event.client.ClientTickStartEvent;
+import opentera.event.input.InputUpdateStartEvent;
+import opentera.event.network.PacketReceiveEvent;
+import opentera.event.network.PacketSendEvent;
+import opentera.event.player.PickEntityEvent;
+import opentera.event.render.DepthMaskEvent;
+import opentera.event.render.RenderGlintEvent;
+import opentera.event.render.RenderPlayerEndEvent;
+import opentera.event.render.RenderPlayerStartEvent;
+import opentera.event.render.RenderWorldEvent;
+import opentera.game.HypixelUtils;
+import opentera.game.RotationUtils;
+import opentera.game.pit.PitUtils;
 import opentera.mixin.AccessorKeyBinding;
 import opentera.module.Category;
 import opentera.module.Module;
+import opentera.module.ModuleToggle;
 import opentera.module.player.InvMove;
 import opentera.module.player.PacketAction;
 import opentera.module.player.PacketOrder;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
-import opentera.util.RotationUtils;
-import opentera.util.WorldRenderUtils;
+import opentera.render.WorldRenderUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 
@@ -111,24 +112,24 @@ public final class AutoCarePackage implements Module {
                 "Whether players between you and the care package are drawn faintly and clicked through");
         blockerOpacity = rendering.addInt("Blocker Opacity", 25, 0, 100, "%",
                 "How solid a player in the way is drawn");
-        ModuleUtils.init(config, true, 0, this::enable, this::disable);
+        ModuleToggle.register(config, true, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::tick);
-        ModuleUtils.events().register(this, DepthMaskEvent.class, this::depth);
-        ModuleUtils.events().register(this, InputUpdateStartEvent.class, this::input);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receive);
-        ModuleUtils.events().register(this, PacketSendEvent.class, this::send);
-        ModuleUtils.events().register(this, PickEntityEvent.class, this::pick);
-        ModuleUtils.events().register(this, RenderGlintEvent.class, this::glint);
-        ModuleUtils.events().register(this, RenderPlayerEndEvent.class, this::end);
-        ModuleUtils.events().register(this, RenderPlayerStartEvent.class, this::start);
-        ModuleUtils.events().register(this, RenderWorldEvent.class, this::render);
+        EventBus.CLIENT.register(this, ClientTickStartEvent.class, this::tick);
+        EventBus.CLIENT.register(this, DepthMaskEvent.class, this::depth);
+        EventBus.CLIENT.register(this, InputUpdateStartEvent.class, this::input);
+        EventBus.CLIENT.register(this, PacketReceiveEvent.class, this::receive);
+        EventBus.CLIENT.register(this, PacketSendEvent.class, this::send);
+        EventBus.CLIENT.register(this, PickEntityEvent.class, this::pick);
+        EventBus.CLIENT.register(this, RenderGlintEvent.class, this::glint);
+        EventBus.CLIENT.register(this, RenderPlayerEndEvent.class, this::end);
+        EventBus.CLIENT.register(this, RenderPlayerStartEvent.class, this::start);
+        EventBus.CLIENT.register(this, RenderWorldEvent.class, this::render);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         chest = null;
         blockers.clear();
     }

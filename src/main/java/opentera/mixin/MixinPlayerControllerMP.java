@@ -4,10 +4,10 @@ import net.minecraft.client.multiplayer.PlayerControllerMP;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
-import opentera.event.AttackEntityEvent;
-import opentera.event.HeldSlotSyncEvent;
-import opentera.event.ItemUseStopEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.player.AttackEntityEvent;
+import opentera.event.player.HeldSlotSyncEvent;
+import opentera.event.player.ItemUseStopEvent;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,7 +21,7 @@ public class MixinPlayerControllerMP {
     @Inject(method = "attackEntity", at = @At("HEAD"), cancellable = true)
     public void onAttackEntity(EntityPlayer player, Entity target, CallbackInfo callback) {
         AttackEntityEvent event = new AttackEntityEvent(target);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         if (event.isCancelled()) callback.cancel();
     }
 
@@ -29,14 +29,14 @@ public class MixinPlayerControllerMP {
             target = "Lnet/minecraft/entity/player/InventoryPlayer;currentItem:I", opcode = Opcodes.GETFIELD))
     public int getSlotToSync(InventoryPlayer inventory) {
         HeldSlotSyncEvent event = new HeldSlotSyncEvent(inventory.currentItem);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return event.getSlot();
     }
 
     @Inject(method = "onStoppedUsingItem", at = @At("HEAD"), cancellable = true)
     public void onItemUseStop(EntityPlayer player, CallbackInfo callback) {
         ItemUseStopEvent event = new ItemUseStopEvent();
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         if (event.isCancelled()) callback.cancel();
     }
 }

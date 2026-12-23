@@ -5,25 +5,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.DoubleConsumer;
 
-public class DoubleOption {
-    private final String name;
+public class DoubleOption extends Option {
     private final double preset;
     private final double min;
     private final double max;
     private final int digits;
     private final String unit;
-    private final String description;
     private final List<DoubleConsumer> observers = new ArrayList<>();
     private double value;
 
     public DoubleOption(String name, double preset, double min, double max, int digits, String unit, String description) {
-        this.name = name;
+        super(OptionType.DOUBLE, name, description);
         this.preset = preset;
         this.min = min;
         this.max = max;
         this.digits = digits;
         this.unit = unit;
-        this.description = description;
         this.value = preset;
     }
 
@@ -50,10 +47,6 @@ public class DoubleOption {
         return String.format(Locale.ROOT, "%." + Math.max(0, digits) + "f", value) + unit;
     }
 
-    public String getName() {
-        return name;
-    }
-
     public double getPreset() {
         return preset;
     }
@@ -72,9 +65,5 @@ public class DoubleOption {
 
     public String getUnit() {
         return unit;
-    }
-
-    public String getDescription() {
-        return description;
     }
 }

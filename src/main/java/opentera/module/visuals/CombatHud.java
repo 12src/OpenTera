@@ -3,54 +3,37 @@ package opentera.module.visuals;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.projectile.EntityArrow;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
-import net.minecraft.network.play.server.S08PacketPlayerPosLook;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
-import net.minecraft.util.EnumChatFormatting;
 import opentera.config.Anchor;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.ArrowVelocityEvent;
-import opentera.event.ChatLineEvent;
-import opentera.event.ClientTickStartEvent;
-import opentera.event.ItemUseStopEvent;
-import opentera.event.PacketReceiveEvent;
-import opentera.event.PacketSendEvent;
-import opentera.mixin.AccessorEntityArrow;
+import opentera.game.HypixelUtils;
+import opentera.game.pit.PitEnchantmentType;
+import opentera.game.pit.PitUtils;
 import opentera.module.Category;
 import opentera.module.Module;
+import opentera.module.ModuleToggle;
 import opentera.module.combat.Focus;
 import opentera.module.combat.FocusPriority;
-import opentera.module.pit.PinTimer;
-import opentera.module.pit.VenomTimer;
-import opentera.pit.PitEnchantmentType;
-import opentera.pit.PitMapType;
-import opentera.pit.PitMysticItem;
-import opentera.ui.CombatWidget;
+import opentera.module.pit.tracking.PinTimer;
+import opentera.module.pit.tracking.VenomTimer;
+import opentera.render.GuiUtils;
 import opentera.ui.Theme;
 import opentera.ui.Widget;
 import opentera.ui.WidgetEditScreen;
 import opentera.ui.WidgetUtils;
-import opentera.util.GuiUtils;
-import opentera.util.HypixelUtils;
-import opentera.util.ModuleUtils;
-import opentera.util.PitUtils;
 
 public final class CombatHud implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -99,24 +82,14 @@ public final class CombatHud implements Module {
     private static final CombatLine GAP = new CombatLine("", "", 0, null, 0, null, 0);
     private static final DecimalFormat NUMBER = new DecimalFormat("0.0");
     private static final DecimalFormat SIGNED = new DecimalFormat("+0.0;-0.0");
-    private static final Pattern COOLDOWN = Pattern.compile("Telebow: (\\d+)s cooldown!");
-    private static final int[] TELEBOW = {1800, 900, 400};
     private static final double[] PAIN = {0.005, 0.01, 0.025};
     private static final double[] SHARK = {0.02, 0.04, 0.07};
-    private final List<CombatShot> shots = new ArrayList<>();
-    private volatile PitMapType currentMap;
-    private volatile int tick;
-    private volatile int usedAura = -300;
-    private volatile int released = -5;
-    private volatile int sneakingShot = -100;
-    private volatile int duration = TELEBOW[0];
-    private volatile int cooldown;
+    private final CombatCooldowns cooldowns = new CombatCooldowns();
     private final Widget[] widgets = new Widget[GROUPS.length + 1];
     private final BooleanOption[] separate = new BooleanOption[GROUPS.length];
     private List<List<CombatLine>> rows = emptyRows();
     private List<List<CombatLine>> pendingRows;
     private long refreshed;
-    private boolean enabled;
 
     public CombatHud(Focus focus, VenomTimer venom, PinTimer pins) {
         this.focus = focus;
@@ -173,45 +146,27 @@ public final class CombatHud implements Module {
                 "Whether to list the players carrying Billionaire and Do it like the French");
         heighHoBombCheck = rows.addBoolean("Heigh-Ho Bomb Check", true,
                 "Whether to list the players carrying Billionaire and Heigh-Ho");
-        widgets[GROUPS.length] = new CombatWidget(this, GROUPS.length, "Combat", vanillaFont);
-        WidgetUtils.register(config, general, widgets[GROUPS.length], Anchor.TOP_CENTER, 0, 52);
-        ModuleConfigGroup options = config.getOrCreateGroup("Widgets");
+        Widget main = new CombatWidget(this, GROUPS.length, "Combat", vanillaFont);
+        widgets[GROUPS.length] = main;
+        WidgetUtils.register(config, general, main, Anchor.TOP_CENTER, 0, 52);
         for (int i = 0; i < GROUPS.length; i++) {
             String name = GROUPS[i].label;
             String id = name.replaceAll("\\W", "");
-            Widget widget = new CombatWidget(this, i, id, vanillaFont);
-            widgets[i] = widget;
-            separate[i] = options.addBoolean("Separate " + name, false,
-                    "Whether to draw " + name + " in a widget of its own");
-            separate[i].observe(value -> {
-                if (!enabled) return;
-                if (value) WidgetUtils.show(widget);
-                else WidgetUtils.hide(widget);
-            });
-            WidgetUtils.configure(config, widget, general.getBoolean("Hide Background"), general.getBoolean("Rounded Corners"),
-                    general.getBoolean("Text Shadow"), general.getDouble("Scale"), "Combat", Anchor.TOP_RIGHT, Anchor.TOP_LEFT,
-                    16, 48 * i);
+            widgets[i] = new CombatWidget(this, i, id, vanillaFont);
+            separate[i] = WidgetUtils.registerSeparate(config, main, widgets[i], name, Anchor.TOP_RIGHT, 16, 48 * i);
         }
-        ModuleUtils.init(config, true, 0, this::enable, this::disable);
+        ModuleToggle.register(config, true, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, ArrowVelocityEvent.class, this::arrow);
-        ModuleUtils.events().register(this, ChatLineEvent.class, this::chat);
-        ModuleUtils.events().register(this, ClientTickStartEvent.class, this::update);
-        ModuleUtils.events().register(this, ItemUseStopEvent.class, -1, this::release);
-        ModuleUtils.events().register(this, PacketReceiveEvent.class, this::receive);
-        ModuleUtils.events().register(this, PacketSendEvent.class, this::send);
+        cooldowns.enable();
         WidgetUtils.show(widgets[GROUPS.length]);
-        enabled = true;
         for (int i = 0; i < GROUPS.length; i++) if (separate[i].get()) WidgetUtils.show(widgets[i]);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
-        enabled = false;
+        cooldowns.disable();
         for (Widget widget : widgets) WidgetUtils.hide(widget);
-        shots.clear();
         rows = emptyRows();
     }
 
@@ -250,81 +205,6 @@ public final class CombatHud implements Module {
 
     private void add(Group group, String label, String value, int color, String unit) {
         lines(group).add(new CombatLine(label, "", 0, value, color, unit, group.column));
-    }
-
-    private void send(PacketSendEvent event) {
-        if (event.isCancelled() || !(event.getPacket() instanceof C08PacketPlayerBlockPlacement) || mc.thePlayer == null) return;
-        ItemStack held = mc.thePlayer.getHeldItem();
-        if (held != null && "§aAura of Protection".equals(held.getDisplayName())) usedAura = tick;
-    }
-
-    private void chat(ChatLineEvent event) {
-        Matcher match = COOLDOWN.matcher(EnumChatFormatting.getTextWithoutFormattingCodes(event.getText()));
-        if (match.find()) cooldown = Integer.parseInt(match.group(1)) * 20 + 19;
-    }
-
-    private void release(ItemUseStopEvent event) {
-        if (event.isCancelled() || mc.thePlayer == null) return;
-        PitMysticItem item = PitMysticItem.fromItemStack(mc.thePlayer.getHeldItem());
-        if (item == null || !item.hasEnchantment(PitEnchantmentType.B_TELEBOW)) return;
-        released = tick;
-        if (mc.thePlayer.isSneaking()) {
-            int level = item.getEnchantmentLevel(PitEnchantmentType.B_TELEBOW);
-            duration = TELEBOW[Math.min(level, TELEBOW.length) - 1];
-            sneakingShot = tick;
-        }
-    }
-
-    private void receive(PacketReceiveEvent event) {
-        if (!(event.getPacket() instanceof S08PacketPlayerPosLook) || mc.thePlayer == null) return;
-        PitMapType map = currentMap;
-        if (map == null) return;
-        S08PacketPlayerPosLook packet = (S08PacketPlayerPosLook) event.getPacket();
-        if (packet.getY() >= map.getSpawnY() - 1
-                || mc.thePlayer.getDistanceSq(packet.getX(), packet.getY(), packet.getZ()) < 4
-                || tick - sneakingShot > 100) return;
-        cooldown = duration + 10 - (tick - sneakingShot);
-    }
-
-    private void arrow(ArrowVelocityEvent event) {
-        if (mc.thePlayer == null || tick - released > 5 || event.getArrow().shootingEntity != mc.thePlayer) return;
-        shots.removeIf(shot -> shot.getArrow() == event.getArrow());
-        shots.add(new CombatShot(event.getArrow(), tick));
-    }
-
-    private void update(ClientTickStartEvent event) {
-        tick++;
-        cooldown = Math.max(0, cooldown - 1);
-        if (mc.theWorld == null) {
-            currentMap = null;
-            shots.clear();
-            return;
-        }
-        currentMap = PitUtils.currentMap();
-        for (Iterator<CombatShot> it = shots.iterator(); it.hasNext(); ) {
-            CombatShot shot = it.next();
-            EntityArrow arrow = shot.getArrow();
-            if (arrow.isDead) {
-                if (tick - shot.getTick() < 1200 && !shot.isGrounded() && shot.isNearEntity()) {
-                    cooldown = Math.max(0, cooldown - 60);
-                }
-                it.remove();
-                continue;
-            }
-            if (((AccessorEntityArrow) arrow).isInGround()) shot.setGrounded(true);
-            if (nearEntity(arrow)) shot.setNearEntity(true);
-        }
-    }
-
-    private boolean nearEntity(EntityArrow arrow) {
-        for (Entity entity : mc.theWorld.loadedEntityList) {
-            if (entity == arrow || !entity.canBeCollidedWith()) continue;
-            double dx = entity.posX - arrow.posX;
-            double dy = (entity.posY - arrow.posY) / 2;
-            double dz = entity.posZ - arrow.posZ;
-            if (dx * dx + dy * dy + dz * dz < 4) return true;
-        }
-        return false;
     }
 
     private static String label(PitEnchantmentType enchantment, String name) {
@@ -409,9 +289,10 @@ public final class CombatHud implements Module {
         if (showFocus.get() && focus.mode() != FocusPriority.DISABLED) focus(focus.mode());
         PotionEffect poison = player.getActivePotionEffect(Potion.poison);
         List<EntityOtherPlayerMP> nearby = HypixelUtils.players();
-        if (auraOfProtectionTimer.get()) immunity(300 - tick + usedAura);
-        if (telebowTimer.get() && cooldown > 0) {
-            timer(Group.TELEBOW, label(PitEnchantmentType.B_TELEBOW, "TELEBOW"), cooldown, duration);
+        if (auraOfProtectionTimer.get()) immunity(cooldowns.immunityTicks());
+        if (telebowTimer.get() && cooldowns.telebowTicks() > 0) {
+            timer(Group.TELEBOW, label(PitEnchantmentType.B_TELEBOW, "TELEBOW"),
+                    cooldowns.telebowTicks(), cooldowns.telebowDuration());
         }
         if (poison == null && solitudeCheck.get() && PitUtils.hasEnchantment(player, PitEnchantmentType.P_SOLITUDE)) {
             int solitude = PitUtils.enchantmentLevel(player, PitEnchantmentType.P_SOLITUDE);

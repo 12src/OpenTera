@@ -6,12 +6,13 @@ import net.minecraft.client.settings.KeyBinding;
 import opentera.config.BooleanOption;
 import opentera.config.ModuleConfig;
 import opentera.config.ModuleConfigGroup;
-import opentera.event.FovModifierEvent;
-import opentera.event.PlayerTickStartEvent;
+import opentera.event.EventBus;
+import opentera.event.player.PlayerTickStartEvent;
+import opentera.event.render.FovModifierEvent;
 import opentera.module.Category;
 import opentera.module.Module;
+import opentera.module.ModuleToggle;
 import opentera.module.combat.KeepSprint;
-import opentera.util.ModuleUtils;
 
 public final class ToggleSprint implements Module {
     private final Minecraft mc = Minecraft.getMinecraft();
@@ -45,16 +46,16 @@ public final class ToggleSprint implements Module {
         ModuleConfigGroup general = config.getOrCreateGroup("General");
         keepFov = general.addBoolean("Keep FOV", true,
                 "Whether to hold the sprint field of view while a hit takes sprint away");
-        ModuleUtils.init(config, true, 0, this::enable, this::disable);
+        ModuleToggle.register(config, true, 0, this::enable, this::disable);
     }
 
     private void enable() {
-        ModuleUtils.events().register(this, FovModifierEvent.class, this::fov);
-        ModuleUtils.events().register(this, PlayerTickStartEvent.class, this::tick);
+        EventBus.CLIENT.register(this, FovModifierEvent.class, this::fov);
+        EventBus.CLIENT.register(this, PlayerTickStartEvent.class, this::tick);
     }
 
     private void disable() {
-        ModuleUtils.events().unregister(this);
+        EventBus.CLIENT.unregister(this);
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), false);
         previous = 1;
     }

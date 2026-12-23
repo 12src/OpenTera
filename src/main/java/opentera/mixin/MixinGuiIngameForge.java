@@ -2,9 +2,9 @@ package opentera.mixin;
 
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraftforge.client.GuiIngameForge;
-import opentera.event.ExperienceEvent;
-import opentera.event.RenderHighlightTipEvent;
-import opentera.util.ModuleUtils;
+import opentera.event.EventBus;
+import opentera.event.gui.ExperienceEvent;
+import opentera.event.render.RenderHighlightTipEvent;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,14 +19,14 @@ public class MixinGuiIngameForge {
             target = "Lnet/minecraft/client/gui/FontRenderer;drawStringWithShadow(Ljava/lang/String;FFI)I"))
     public float getHighlightY(float y) {
         RenderHighlightTipEvent event = new RenderHighlightTipEvent(y);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return event.getY();
     }
 
     @Unique
     private static ExperienceEvent postExperience(EntityPlayerSP player) {
         ExperienceEvent event = new ExperienceEvent(player.experienceLevel, player.experience);
-        ModuleUtils.events().post(event);
+        EventBus.CLIENT.post(event);
         return event;
     }
 
