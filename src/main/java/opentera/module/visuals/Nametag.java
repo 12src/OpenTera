@@ -194,6 +194,8 @@ public final class Nametag implements Module {
         Entity entity = event.getEntity();
         if (!(entity instanceof EntityPlayer)) return;
         event.setCancelled(true);
+        // Show Self draws our label once, even when the client supplies its own.
+        if (entity == mc.thePlayer) return;
         seen.add(entity);
         double x = event.getX(), y = event.getY(), z = event.getZ();
         float scale = size(entity, x, y, z);

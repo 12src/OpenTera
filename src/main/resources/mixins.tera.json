@@ -2,6 +2,7 @@
   "compatibilityLevel": "JAVA_8",
   "minVersion": "0.7",
   "package": "opentera.mixin",
+  "plugin": "opentera.launch.MixinConfigPlugin",
   "refmap": "mixins.tera.refmap.json",
   "client": [
     "AccessorGuiScreen",
@@ -19,6 +20,7 @@
     "MixinEntityLivingBase",
     "MixinEntityPlayerSP",
     "MixinEntityRenderer",
+    "MixinEntityRendererCamera",
     "MixinForgeHooksClient",
     "MixinGuiChat",
     "MixinGuiChest",
@@ -26,6 +28,7 @@
     "MixinGuiIngameForge",
     "MixinGuiNewChat",
     "MixinGuiPlayerTabOverlay",
+    "MixinGuiPlayerTabOverlaySort",
     "MixinGuiScreen",
     "MixinInventoryPlayer",
     "MixinItem",
@@ -42,7 +45,12 @@
     "MixinRenderManager",
     "MixinRenderPlayer",
     "MixinSoundHandler",
-    "MixinSoundManager"
+    "MixinSoundManager",
+    "lunar.MixinEntity",
+    "lunar.MixinEntityLivingBase",
+    "lunar.MixinEntityRenderer",
+    "lunar.MixinGuiPlayerTabOverlay",
+    "lunar.MixinRendererLivingEntity"
   ],
   "verbose": true,
   "mixins": [

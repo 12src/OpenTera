@@ -3,6 +3,8 @@ package opentera.game.input;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
+import opentera.platform.lunar.LunarInput;
+import opentera.platform.lunar.LunarSupport;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
@@ -23,7 +25,11 @@ public class InputUtils {
                 settings.keyBindJump, settings.keyBindSneak, settings.keyBindSprint
         };
         for (KeyBinding binding : movementKeys) {
-            KeyBinding.setKeyBindState(binding.getKeyCode(), isDown(binding.getKeyCode()));
+            boolean held = isDown(binding.getKeyCode());
+            if (binding == settings.keyBindSprint && LunarSupport.isLoaded()) {
+                held = LunarInput.keepSprint(binding, held);
+            }
+            KeyBinding.setKeyBindState(binding.getKeyCode(), held);
         }
     }
 }

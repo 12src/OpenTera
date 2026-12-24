@@ -47,6 +47,10 @@ public class EventBus {
         }
     }
 
+    public boolean hasListeners(Class<?> type) {
+        return byType.containsKey(type);
+    }
+
     public void post(Object event) {
         for (EventListener<?> listener : byType.getOrDefault(event.getClass(), Collections.emptyList())) {
             try {
